@@ -3,4 +3,19 @@
     <issue id="InvalidPackage">
         <ignore path="**/bcpkix-jdk15on-*.jar"/>
     </issue>
+    <!-- H032: old Moonlight launcher foreground PNGs, unused since the ARBS icon. Kept on purpose, to be cleaned up later. -->
+    <issue id="UnusedResources">
+        <ignore path="src/main/res/mipmap-mdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-hdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-xhdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png"/>
+    </issue>
+    <issue id="IconXmlAndPng">
+        <ignore path="src/main/res/mipmap-mdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-hdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-xhdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png"/>
+        <ignore path="src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png"/>
+    </issue>
 </lint>
