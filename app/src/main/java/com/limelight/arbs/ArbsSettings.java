@@ -16,8 +16,17 @@ import java.util.Map;
  */
 public final class ArbsSettings {
     public static final String VERSION_KEY = "arbs_settings_version";
-    /** 설정 구조가 바뀔 때 올린다. 1 = A1-4b. */
-    public static final int CURRENT_VERSION = 1;
+    /** 설정 구조가 바뀔 때 올린다. 1 = A1-4b, 2 = 0.1.3 UI2(새 기본값은 새 설치에만). */
+    public static final int CURRENT_VERSION = 2;
+
+    /**
+     * UI2 Q2·Q4: 0.1.3에서 바뀐 기본값의 이전 값. 0.1.2 이하에서 올라온 설치(저장된 설정 버전 1)에 이 키의 저장값이 없으면
+     * 이전 기본값을 써 넣어 동작이 바뀌지 않게 한다. 새 설치(설정 버전 없음)는 새 기본값(preferences.xml)을 쓴다. 저장값이 있으면 건드리지 않는다.
+     */
+    static final String[][] V1_DEFAULTS = {
+            {"checkbox_mouse_emulation", "true"},   // Q2: 새 기본 false
+            {"list_resolution", "1280x720"},        // Q4: 새 기본 1920x1080
+    };
 
     public static final class Spec {
         public final String key;
@@ -126,12 +135,27 @@ public final class ArbsSettings {
             }
         }
         Object ver = all.get(VERSION_KEY);
+        if (Integer.valueOf(1).equals(ver)) {
+            for (String[] kv : V1_DEFAULTS) {
+                if (all.containsKey(kv[0])) continue;   // 저장값이 있으면 그대로
+                if (kv[1].equals("true") || kv[1].equals("false")) ed.putBoolean(kv[0], Boolean.parseBoolean(kv[1]));
+                else ed.putString(kv[0], kv[1]);
+                changes.add("설정 유지 " + kv[0] + ": 이전 판 설치라 이전 기본값 " + kv[1] + " 저장");
+                dirty = true;
+            }
+        }
         if (!(ver instanceof Integer) || (Integer) ver != CURRENT_VERSION) {
             ed.putInt(VERSION_KEY, CURRENT_VERSION);
             changes.add("설정 버전 " + (ver == null ? "없음" : String.valueOf(ver)) + " -> " + CURRENT_VERSION);
             dirty = true;
         }
         if (dirty) ed.apply();
+        // UI2: 숨김 항목의 고정값(ArbsSettingsLayout 표) - 예: usb_driver false -> true, haptics_test true -> false
+        try {
+            changes.addAll(ArbsSettingsLayout.enforceHidden(prefs));
+        } catch (RuntimeException e) {
+            changes.add("숨김 항목 고정 실패(" + e.getClass().getSimpleName() + ")");
+        }
         return changes;
     }
 
@@ -139,6 +163,8 @@ public final class ArbsSettings {
     public static String getList(SharedPreferences prefs, String key) {
         Spec s = SPECS.get(key);
         if (s == null || s.isBool) throw new IllegalArgumentException("list key 아님: " + key);
+        String fx = ArbsSettingsLayout.fixedValue(key);   // UI2: 숨김 항목은 표의 고정값
+        if (fx != null && s.allowed.contains(fx)) return fx;
         try {
             String v = prefs.getString(key, s.def);
             return v != null && s.allowed.contains(v) ? v : s.def;
@@ -150,6 +176,8 @@ public final class ArbsSettings {
     public static boolean getBool(SharedPreferences prefs, String key) {
         Spec s = SPECS.get(key);
         if (s == null || !s.isBool) throw new IllegalArgumentException("bool key 아님: " + key);
+        String fx = ArbsSettingsLayout.fixedValue(key);   // UI2: 숨김 항목은 표의 고정값
+        if (fx != null) return Boolean.parseBoolean(fx);
         try {
             return prefs.getBoolean(key, s.defBool);
         } catch (RuntimeException e) {

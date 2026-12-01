@@ -30,12 +30,19 @@ import android.view.WindowInsets;
 import com.limelight.LimeLog;
 import com.limelight.PcView;
 import com.limelight.R;
+import com.limelight.arbs.ArbsSettingsLayout;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.UiHelper;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class StreamSettings extends Activity {
     private PreferenceConfiguration previousPrefs;
@@ -126,7 +133,7 @@ public class StreamSettings extends Activity {
         private boolean nativeFramerateShown = false;
 
         private void setValue(String preferenceKey, String value) {
-            ListPreference pref = (ListPreference) findPreference(preferenceKey);
+            ListPreference pref = (ListPreference) arbsPref(preferenceKey);
 
             pref.setValue(value);
         }
@@ -144,7 +151,7 @@ public class StreamSettings extends Activity {
         }
 
         private void addNativeResolutionEntry(int nativeWidth, int nativeHeight, boolean insetsRemoved, boolean portrait) {
-            ListPreference pref = (ListPreference) findPreference(PreferenceConfiguration.RESOLUTION_PREF_STRING);
+            ListPreference pref = (ListPreference) arbsPref(PreferenceConfiguration.RESOLUTION_PREF_STRING);
 
             String newName;
 
@@ -195,7 +202,7 @@ public class StreamSettings extends Activity {
                 return;
             }
 
-            ListPreference pref = (ListPreference) findPreference(PreferenceConfiguration.FPS_PREF_STRING);
+            ListPreference pref = (ListPreference) arbsPref(PreferenceConfiguration.FPS_PREF_STRING);
             String fpsValue = Integer.toString(frameRateRounded);
             String fpsName = getResources().getString(R.string.resolution_prefix_native) +
                     " (" + fpsValue + " " + getResources().getString(R.string.fps_suffix_fps) + ")";
@@ -216,7 +223,7 @@ public class StreamSettings extends Activity {
         private void removeValue(String preferenceKey, String value, Runnable onMatched) {
             int matchingCount = 0;
 
-            ListPreference pref = (ListPreference) findPreference(preferenceKey);
+            ListPreference pref = (ListPreference) arbsPref(preferenceKey);
 
             // Count the number of matching entries we'll be removing
             for (CharSequence seq : pref.getEntryValues()) {
@@ -272,7 +279,7 @@ public class StreamSettings extends Activity {
 
         // ARBS A1-3b: show the current APEX state (NONE / PROBING n/10 / READY / UNSUPPORTED / USER_STOP)
         private void arbsRefreshApexStatus() {
-            Preference p = findPreference("arbs_apex_status");
+            Preference p = arbsPref("arbs_apex_status");
             if (p != null) {
                 p.setSummary(com.limelight.arbs.ApexHaptics.get().statusText());
             }
@@ -296,10 +303,12 @@ public class StreamSettings extends Activity {
             } catch (RuntimeException ignored) {
             }
             addPreferencesFromResource(R.xml.preferences);
+            // ARBS-A UI2: remember every option object and its XML dependency before the layout table moves them
+            arbsCollectPreferences();
 
             // ARBS A1-1: log screen entry
             com.limelight.arbs.ArbsLog.get(getActivity());
-            findPreference("arbs_open_log").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+            arbsPref("arbs_open_log").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
                 @Override
                 public boolean onPreferenceClick(Preference preference) {
                     startActivity(new android.content.Intent(getActivity(), com.limelight.arbs.ArbsLogActivity.class));
@@ -308,7 +317,7 @@ public class StreamSettings extends Activity {
             });
             arbsRefreshApexStatus();
             // ARBS-A R2a: turning the update check on checks once right away (off by default, not part of restore defaults)
-            Preference updateCheck = findPreference(com.limelight.arbs.ArbsUpdateChecker.PREF_KEY);
+            Preference updateCheck = arbsPref(com.limelight.arbs.ArbsUpdateChecker.PREF_KEY);
             if (updateCheck != null) {
                 updateCheck.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
                     @Override
@@ -319,7 +328,7 @@ public class StreamSettings extends Activity {
                 });
             }
             // ARBS A1-4: [ASB 기본값으로 복원] - ARBS 출력 항목만 ASB 기준 기본값으로(APEX first/테스트/입력 진단은 그대로)
-            Preference restore = findPreference("arbs_restore_defaults");
+            Preference restore = arbsPref("arbs_restore_defaults");
             if (restore != null) {
                 restore.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
                     @Override
@@ -327,11 +336,16 @@ public class StreamSettings extends Activity {
                         String[][] lists = {{"list_arbs_apex_amp", "127"}, {"list_arbs_apex_gain", "1.0"}, {"list_arbs_curve", "asb"},
                                 {"list_arbs_filter", "321"}, {"list_arbs_gate", "0"},
                                 {"list_arbs_jitter_fixed", "0"}, {"list_arbs_trigger_strength", "100"}};
+                        // UI2: items may be in the collapsed Advanced block (not on screen) - write the stored value too
+                        SharedPreferences.Editor ed = PreferenceManager.getDefaultSharedPreferences(getActivity()).edit();
                         for (String[] kv : lists) {
-                            Preference p = findPreference(kv[0]);
+                            ed.putString(kv[0], kv[1]);
+                            Preference p = arbsPref(kv[0]);
                             if (p instanceof android.preference.ListPreference) ((android.preference.ListPreference) p).setValue(kv[1]);
                         }
-                        Preference t = findPreference("checkbox_arbs_trigger");
+                        ed.putBoolean("checkbox_arbs_trigger", true);
+                        ed.apply();
+                        Preference t = arbsPref("checkbox_arbs_trigger");
                         if (t instanceof android.preference.CheckBoxPreference) ((android.preference.CheckBoxPreference) t).setChecked(true);
                         com.limelight.arbs.ArbsLog.i("설정: 기본값으로 복원(상한 127, 이득 1.0, ASB 곡선, 필터 321, 게이트 끔, 지터 자동, 트리거 켬/100%). 다음 스트림 연결 때 적용");
                         android.widget.Toast.makeText(getActivity(), R.string.toast_arbs_restore_defaults, android.widget.Toast.LENGTH_LONG).show();
@@ -339,80 +353,57 @@ public class StreamSettings extends Activity {
                     }
                 });
             }
-            PreferenceScreen screen = getPreferenceScreen();
+            // ARBS-A UI2 (R1): options this device cannot use are collected by key and left out of the layout
+            // (no lookup by category key any more, so moving an option to another section is safe).
+            PackageManager pm = getActivity().getPackageManager();
 
-            // hide on-screen controls category on non touch screen devices
-            if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_onscreen_controls");
-                screen.removePreference(category);
+            // hide on-screen controls on non touch screen devices
+            if (!pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
+                arbsDeviceHidden.addAll(Arrays.asList("checkbox_show_onscreen_controls", "checkbox_vibrate_osc",
+                        "checkbox_only_show_L3R3", "checkbox_show_guide_button", "seekbar_osc_opacity", "button_reset_osc"));
             }
 
             // Hide remote desktop mouse mode on pre-Oreo (which doesn't have pointer capture)
             // and NVIDIA SHIELD devices (which support raw mouse input in pointer capture mode)
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                    getActivity().getPackageManager().hasSystemFeature("com.nvidia.feature.shield")) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_input_settings");
-                category.removePreference(findPreference("checkbox_absolute_mouse_mode"));
+                    pm.hasSystemFeature("com.nvidia.feature.shield")) {
+                arbsDeviceHidden.add("checkbox_absolute_mouse_mode");
             }
 
             // Hide gamepad motion sensor option when running on OSes before Android 12.
             // Support for motion, LED, battery, and other extensions were introduced in S.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_gamepad_settings");
-                category.removePreference(findPreference("checkbox_gamepad_motion_sensors"));
+                arbsDeviceHidden.add("checkbox_gamepad_motion_sensors");
             }
 
             // Hide gamepad motion sensor fallback option if the device has no gyro or accelerometer
-            if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER) &&
-                    !getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_SENSOR_GYROSCOPE)) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_gamepad_settings");
-                category.removePreference(findPreference("checkbox_gamepad_motion_fallback"));
+            if (!pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER) &&
+                    !pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_GYROSCOPE)) {
+                arbsDeviceHidden.add("checkbox_gamepad_motion_fallback");
             }
 
             // Hide USB driver options on devices without USB host support
-            if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST)) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_gamepad_settings");
-                category.removePreference(findPreference("checkbox_usb_bind_all"));
-                category.removePreference(findPreference("checkbox_usb_driver"));
+            // (UI2 Q1: checkbox_usb_driver itself is hidden and fixed to true by the layout table)
+            if (!pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)) {
+                arbsDeviceHidden.add("checkbox_usb_bind_all");
             }
 
             // Remove PiP mode on devices pre-Oreo, where the feature is not available (some low RAM devices),
             // and on Fire OS where it violates the Amazon App Store guidelines for some reason.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                    !getActivity().getPackageManager().hasSystemFeature("android.software.picture_in_picture") ||
-                    getActivity().getPackageManager().hasSystemFeature("com.amazon.software.fireos")) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_ui_settings");
-                category.removePreference(findPreference("checkbox_enable_pip"));
+                    !pm.hasSystemFeature("android.software.picture_in_picture") ||
+                    pm.hasSystemFeature("com.amazon.software.fireos")) {
+                arbsDeviceHidden.add("checkbox_enable_pip");
             }
 
-            // Fire TV apps are not allowed to use WebViews or browsers, so hide the Help category
-            /*if (getActivity().getPackageManager().hasSystemFeature("amazon.hardware.fire_tv")) {
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_help");
-                screen.removePreference(category);
-            }*/
-            PreferenceCategory category_gamepad_settings =
-                    (PreferenceCategory) findPreference("category_gamepad_settings");
             // Remove the vibration options if the device can't vibrate
             if (!((Vibrator)getActivity().getSystemService(Context.VIBRATOR_SERVICE)).hasVibrator()) {
-                category_gamepad_settings.removePreference(findPreference("checkbox_vibrate_fallback"));
-                category_gamepad_settings.removePreference(findPreference("seekbar_vibrate_fallback_strength"));
-                // The entire OSC category may have already been removed by the touchscreen check above
-                PreferenceCategory category = (PreferenceCategory) findPreference("category_onscreen_controls");
-                if (category != null) {
-                    category.removePreference(findPreference("checkbox_vibrate_osc"));
-                }
+                arbsDeviceHidden.addAll(Arrays.asList("checkbox_vibrate_fallback", "seekbar_vibrate_fallback_strength", "checkbox_vibrate_osc"));
             }
             else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                     !((Vibrator)getActivity().getSystemService(Context.VIBRATOR_SERVICE)).hasAmplitudeControl() ) {
                 // Remove the vibration strength selector of the device doesn't have amplitude control
-                category_gamepad_settings.removePreference(findPreference("seekbar_vibrate_fallback_strength"));
+                arbsDeviceHidden.add("seekbar_vibrate_fallback_strength");
             }
 
             Display display = getActivity().getWindowManager().getDefaultDisplay();
@@ -614,7 +605,7 @@ public class StreamSettings extends Activity {
 
             // Android L introduces the drop duplicate behavior of releaseOutputBuffer()
             // that the unlock FPS option relies on to not massively increase latency.
-            findPreference(PreferenceConfiguration.UNLOCK_FPS_STRING).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+            arbsPref(PreferenceConfiguration.UNLOCK_FPS_STRING).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
                 @Override
                 public boolean onPreferenceChange(Preference preference, Object newValue) {
                     // HACK: We need to let the preference change succeed before reinitializing to ensure
@@ -639,9 +630,7 @@ public class StreamSettings extends Activity {
             // Remove HDR preference for devices below Nougat
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
                 LimeLog.info("Excluding HDR toggle based on OS");
-                PreferenceCategory category =
-                        (PreferenceCategory) findPreference("category_advanced_settings");
-                category.removePreference(findPreference("checkbox_enable_hdr"));
+                arbsDeviceHidden.add("checkbox_enable_hdr");
             }
             else {
                 Display.HdrCapabilities hdrCaps = display.getHdrCapabilities();
@@ -660,15 +649,11 @@ public class StreamSettings extends Activity {
 
                 if (!foundHdr10) {
                     LimeLog.info("Excluding HDR toggle based on display capabilities");
-                    PreferenceCategory category =
-                            (PreferenceCategory) findPreference("category_advanced_settings");
-                    category.removePreference(findPreference("checkbox_enable_hdr"));
+                    arbsDeviceHidden.add("checkbox_enable_hdr");
                 }
                 else if (PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr()) {
                     LimeLog.info("Disabling HDR toggle on old broken SHIELD TV firmware");
-                    PreferenceCategory category =
-                            (PreferenceCategory) findPreference("category_advanced_settings");
-                    CheckBoxPreference hdrPref = (CheckBoxPreference) category.findPreference("checkbox_enable_hdr");
+                    CheckBoxPreference hdrPref = (CheckBoxPreference) arbsPref("checkbox_enable_hdr");
                     hdrPref.setEnabled(false);
                     hdrPref.setChecked(false);
                     hdrPref.setSummary("Update the firmware on your NVIDIA SHIELD Android TV to enable HDR");
@@ -677,7 +662,7 @@ public class StreamSettings extends Activity {
 
             // Add a listener to the FPS and resolution preference
             // so the bitrate can be auto-adjusted
-            findPreference(PreferenceConfiguration.RESOLUTION_PREF_STRING).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+            arbsPref(PreferenceConfiguration.RESOLUTION_PREF_STRING).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
                 @Override
                 public boolean onPreferenceChange(Preference preference, Object newValue) {
                     SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(SettingsFragment.this.getActivity());
@@ -709,7 +694,7 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
-            findPreference(PreferenceConfiguration.FPS_PREF_STRING).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+            arbsPref(PreferenceConfiguration.FPS_PREF_STRING).setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
                 @Override
                 public boolean onPreferenceChange(Preference preference, Object newValue) {
                     SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(SettingsFragment.this.getActivity());
@@ -731,6 +716,200 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
+
+            // ARBS-A UI2: shown inverted (key and stored value unchanged), then place everything by the layout table
+            arbsSetupInverted();
+            arbsApplyLayout();
+        }
+
+        // ---------------- ARBS-A UI2: layout table (com.limelight.arbs.ArbsSettingsLayout) ----------------
+
+        /** Advanced block open/closed; kept for the app process so a settings reload (unlock FPS) keeps it. */
+        private static boolean arbsAdvancedExpanded = false;
+        /** every option from preferences.xml by key (also the ones not on screen right now) */
+        private final Map<String, Preference> arbsPrefs = new LinkedHashMap<>();
+        /** preferences.xml android:dependency: dependent key -> target key */
+        private final Map<String, String> arbsDeps = new LinkedHashMap<>();
+        /** options this device cannot use (feature checks above) */
+        private final Set<String> arbsDeviceHidden = new HashSet<>();
+        private Preference arbsAdvancedToggle;
+
+        private Preference arbsPref(String key) {
+            Preference p = arbsPrefs.get(key);
+            return p != null ? p : findPreference(key);
+        }
+
+        private void arbsCollectPreferences() {
+            PreferenceScreen screen = getPreferenceScreen();
+            for (int i = 0; i < screen.getPreferenceCount(); i++) {
+                Preference top = screen.getPreference(i);
+                if (top instanceof PreferenceCategory) {
+                    PreferenceCategory c = (PreferenceCategory) top;
+                    for (int j = 0; j < c.getPreferenceCount(); j++) arbsRemember(c.getPreference(j));
+                } else {
+                    arbsRemember(top);
+                }
+            }
+        }
+
+        private void arbsRemember(Preference p) {
+            if (p.getKey() == null) return;
+            arbsPrefs.put(p.getKey(), p);
+            if (p.getDependency() != null) arbsDeps.put(p.getKey(), p.getDependency());
+        }
+
+        private void arbsSetupInverted() {
+            for (String key : ArbsSettingsLayout.DISPLAY_INVERTED) {
+                Preference p = arbsPrefs.get(key);
+                if (!(p instanceof CheckBoxPreference)) continue;
+                final String k = key;
+                // Not persisted by the widget: the listener stores the inverted value under the same key.
+                p.setPersistent(false);
+                p.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+                    @Override
+                    public boolean onPreferenceChange(Preference preference, Object newValue) {
+                        PreferenceManager.getDefaultSharedPreferences(getActivity()).edit()
+                                .putBoolean(k, !Boolean.TRUE.equals(newValue)).apply();
+                        return true;
+                    }
+                });
+            }
+            arbsRefreshInverted();
+        }
+
+        private void arbsRefreshInverted() {
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            for (String key : ArbsSettingsLayout.DISPLAY_INVERTED) {
+                Preference p = arbsPrefs.get(key);
+                if (!(p instanceof CheckBoxPreference)) continue;
+                boolean stored;
+                try {
+                    stored = prefs.getBoolean(key, true);
+                } catch (RuntimeException e) {
+                    stored = true;
+                }
+                ((CheckBoxPreference) p).setChecked(!stored);
+            }
+        }
+
+        private String arbsSectionTitle(String section) {
+            int id;
+            switch (section) {
+                case "display": id = R.string.arbs_section_display; break;
+                case "controller": id = R.string.arbs_section_controller; break;
+                case "audio": id = R.string.arbs_section_audio; break;
+                case "input": id = R.string.arbs_section_input; break;
+                case "connection": id = R.string.arbs_section_connection; break;
+                case "diagnostics": id = R.string.arbs_section_diagnostics; break;
+                default: id = R.string.arbs_section_about; break;
+            }
+            return getString(id);
+        }
+
+        /** (Re)builds the screen from the layout table. Called at creation and when Advanced is opened or closed. */
+        private void arbsApplyLayout() {
+            ArbsSettingsLayout.Plan plan;
+            try {
+                List<ArbsSettingsLayout.Row> table = ArbsSettingsLayout.rows();
+                List<String> extra = new ArrayList<>();
+                for (String k : arbsPrefs.keySet()) {
+                    if (ArbsSettingsLayout.row(k) == null) extra.add(k);
+                }
+                if (!extra.isEmpty()) table = ArbsSettingsLayout.withExtras(table, extra);
+                Set<String> skip = new HashSet<>(arbsDeviceHidden);
+                for (ArbsSettingsLayout.Row r : table) {
+                    if (!arbsPrefs.containsKey(r.key)) skip.add(r.key);   // table row without an XML option
+                }
+                plan = ArbsSettingsLayout.plan(table, skip, arbsAdvancedExpanded, arbsDeps);
+            } catch (RuntimeException e) {
+                // Broken table: keep the plain preferences.xml layout instead of closing the app
+                LimeLog.warning("ARBS settings layout table error, using preferences.xml layout: " + e);
+                return;
+            }
+
+            PreferenceScreen screen = getPreferenceScreen();
+            // 1. detach dependencies so moving options around never looks up a missing target
+            for (String k : arbsDeps.keySet()) {
+                Preference p = arbsPrefs.get(k);
+                if (p == null) continue;
+                p.setDependency(null);
+                p.onDependencyChanged(p, false);
+            }
+            // 2. empty the screen (XML categories on the first call, our groups afterwards)
+            for (int i = 0; i < screen.getPreferenceCount(); i++) {
+                Preference top = screen.getPreference(i);
+                if (top instanceof PreferenceCategory) ((PreferenceCategory) top).removeAll();
+            }
+            screen.removeAll();
+
+            // 3. place by the plan
+            int order = 0;
+            for (ArbsSettingsLayout.Group g : plan.groups) {
+                if (ArbsSettingsLayout.GROUP_TOGGLE.equals(g.kind)) {
+                    if (arbsAdvancedToggle == null) {
+                        arbsAdvancedToggle = new Preference(getActivity());
+                        arbsAdvancedToggle.setPersistent(false);
+                        arbsAdvancedToggle.setTitle(R.string.title_arbs_advanced);
+                        arbsAdvancedToggle.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                            @Override
+                            public boolean onPreferenceClick(Preference preference) {
+                                arbsAdvancedExpanded = !arbsAdvancedExpanded;
+                                arbsApplyLayout();
+                                return true;
+                            }
+                        });
+                    }
+                    arbsAdvancedToggle.setSummary(arbsAdvancedExpanded ? R.string.summary_arbs_advanced_expanded
+                            : R.string.summary_arbs_advanced_collapsed);
+                    arbsAdvancedToggle.setOrder(order++);
+                    screen.addPreference(arbsAdvancedToggle);
+                    continue;
+                }
+                PreferenceCategory cat = new PreferenceCategory(getActivity());
+                String title = arbsSectionTitle(g.section);
+                if (ArbsSettingsLayout.GROUP_ADVANCED.equals(g.kind)) {
+                    title = getString(R.string.arbs_advanced_section_title, title);
+                }
+                cat.setTitle(title);
+                cat.setOrder(order++);
+                screen.addPreference(cat);
+                int inner = 0;
+                for (String k : g.keys) {
+                    Preference p = arbsPrefs.get(k);
+                    if (p == null) continue;
+                    p.setOrder(inner++);
+                    cat.addPreference(p);
+                }
+            }
+
+            // 4. dependencies again: registered when both are on screen, otherwise a fixed enabled state
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            for (ArbsSettingsLayout.Dep d : plan.deps.values()) {
+                Preference p = arbsPrefs.get(d.key);
+                Preference target = arbsPrefs.get(d.target);
+                if (p == null) continue;
+                if (d.register && target != null) {
+                    p.setDependency(d.target);
+                    continue;
+                }
+                boolean on;
+                if (d.targetFixed != null) {
+                    on = Boolean.parseBoolean(d.targetFixed);
+                } else if (target instanceof CheckBoxPreference) {
+                    on = ((CheckBoxPreference) target).isChecked();
+                } else {
+                    try {
+                        on = prefs.getBoolean(d.target, true);
+                    } catch (RuntimeException e) {
+                        on = true;
+                    }
+                }
+                p.onDependencyChanged(target != null ? target : p, !on);
+            }
+            // re-adding resets non-persisted widgets to their XML default; show the stored (inverted) value again
+            arbsRefreshInverted();
+            arbsRefreshApexStatus();
         }
     }
 }
+

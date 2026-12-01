@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:seekbar="http://schemas.moonlight-stream.com/apk/res/seekbar">
+    <!-- ARBS-A UI2: this file defines the options (title, values, default) only. Where each option is shown
+         (section, basic / advanced / hidden, order) is decided at run time by the table in
+         java/com/limelight/arbs/ArbsSettingsLayout.java - change a row there, not the categories below. -->
 
     <PreferenceCategory android:title="@string/category_basic_settings"
         android:key="category_basic_settings">
@@ -10,7 +13,7 @@
             android:summary="@string/summary_resolution_list"
             android:entries="@array/resolution_names"
             android:entryValues="@array/resolution_values"
-            android:defaultValue="1280x720" />
+            android:defaultValue="1920x1080" />
         <ListPreference
             android:key="list_fps"
             android:title="@string/title_fps_list"
@@ -66,8 +69,8 @@
             android:title="@string/title_seekbar_deadzone"/>
         <CheckBoxPreference
             android:key="checkbox_multi_controller"
-            android:title="@string/title_checkbox_multi_controller"
-            android:summary="@string/summary_checkbox_multi_controller"
+            android:title="@string/title_arbs_gamepad1_always"
+            android:summary="@string/summary_arbs_gamepad1_always"
             android:defaultValue="true" />
         <CheckBoxPreference
             android:key="checkbox_usb_driver"
@@ -76,7 +79,6 @@
             android:defaultValue="true" />
         <CheckBoxPreference
             android:key="checkbox_usb_bind_all"
-            android:dependency="checkbox_usb_driver"
             android:title="@string/title_checkbox_usb_bind_all"
             android:summary="@string/summary_checkbox_usb_bind_all"
             android:defaultValue="false" />
@@ -84,7 +86,7 @@
             android:key="checkbox_mouse_emulation"
             android:title="@string/title_checkbox_mouse_emulation"
             android:summary="@string/summary_checkbox_mouse_emulation"
-            android:defaultValue="true" />
+            android:defaultValue="false" />
         <ListPreference
             android:key="analog_scrolling"
             android:dependency="checkbox_mouse_emulation"
@@ -184,6 +186,8 @@
             android:text="@string/suffix_osc_opacity"
             android:title="@string/dialog_title_osc_opacity" />
         <com.limelight.preferences.ConfirmDeleteOscPreference
+            android:key="button_reset_osc"
+            android:persistent="false"
             android:title="@string/title_reset_osc"
             android:summary="@string/summary_reset_osc"
             android:dialogTitle="@string/dialog_title_reset_osc"

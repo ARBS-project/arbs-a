@@ -107,7 +107,7 @@
     <string name="summary_checkbox_small_icon_mode">한 화면에서 더 많은 게임을 볼 수 있게 게임을 더 작게 표시합니다</string>
     <string name="category_host_settings">호스트 설정</string>
     <string name="title_checkbox_enable_sops">게임 설정 최적화</string>
-    <string name="summary_checkbox_enable_sops">최적의 스트리밍을 위해 Geforce Experience가 게임 설정을 수정하도록 허용합니다</string>
+    <string name="summary_checkbox_enable_sops">호스트에 게임 설정 최적화 요청을 보냅니다(Vibepollo는 디스플레이 설정에 사용). 실제 효과는 호스트에 따라 다릅니다.</string>
     <string name="title_checkbox_host_audio">PC에서 소리 재생</string>
     <string name="summary_checkbox_host_audio">이 장치와 컴퓨터에서 소리를 재생합니다</string>
     <string name="category_advanced_settings">고급 설정</string>
@@ -196,7 +196,7 @@
     <string name="summary_unlock_fps">90 또는 120FPS로 스트리밍하면 지연 시간이 줄어들 수 있지만 이를 지원할 수 없는 장치에서는 지연 또는 불안정 할 수 있습니다</string>
     <string name="title_unlock_fps">모든 프레임 속도 잠금 해제</string>
     <string name="summary_checkbox_enable_pip">PIP모드를 사용하는 중에 화면은 볼 수 있지만 제어는 할 수 없습니다</string>
-    <string name="dialog_title_osc_opacity">투명도 조절</string>
+    <string name="dialog_title_osc_opacity">가상 컨트롤러 투명도</string>
     <string name="summary_osc_opacity">가상컨트롤러의 투명도를 조절할 수 있습니다</string>
     <string name="title_osc_opacity">가상컨트롤러의 투명도 설정</string>
     <string name="toast_reset_osc_success">가상 컨트롤러 배치가 초기화되었습니다</string>
@@ -205,15 +205,15 @@
     <string name="summary_reset_osc">가상 컨트롤러를 기본 크기 및 위치로 초기화합니다</string>
     <string name="title_reset_osc">가상 컨트롤러 배치 초기화</string>
     <string name="summary_only_l3r3">L3 및 R3을 제외한 모든 가상 버튼을 숨깁니다</string>
-    <string name="title_only_l3r3">L3와 R3버튼만 표시하기</string>
+    <string name="title_only_l3r3">가상 컨트롤러: L3·R3 버튼만 표시</string>
     <string name="summary_checkbox_flip_face_buttons">컨트롤러 및 가상 컨트롤러의 A / B 와 X / Y 버튼을 바꿉니다</string>
     <string name="summary_checkbox_vibrate_osc">가상 컨트롤러에서 장치를 진동하여 게임패드 진동을 구현합니다</string>
-    <string name="title_checkbox_vibrate_osc">진동 활성화</string>
+    <string name="title_checkbox_vibrate_osc">가상 컨트롤러 진동</string>
     <string name="title_checkbox_flip_face_buttons">버튼 바꾸기</string>
     <string name="summary_checkbox_mouse_nav_buttons">이 옵션을 활성화하면 일부 장치에서 오른쪽 클릭에 문제가 있을 수 있습니다</string>
     <string name="title_checkbox_mouse_nav_buttons">마우스 사이드버튼 활성화</string>
     <string name="summary_checkbox_mouse_emulation">패드의 Start 버튼을 길게 누르면 컨트롤러가 마우스 모드로 전환됩니다</string>
-    <string name="summary_checkbox_usb_bind_all">Xbox 컨트롤러를 기본으로 지원하는 경우에도 지원되는 모든 컨트롤러에 Moonlight의 USB 드라이버를 사용합니다</string>
+    <string name="summary_checkbox_usb_bind_all">Xbox 컨트롤러를 기본으로 지원하는 경우에도 지원되는 모든 컨트롤러에 앱 내장 USB 드라이버를 사용합니다</string>
     <string name="title_checkbox_usb_bind_all">기본 Xbox 컨트롤러 지원 무시</string>
     <string name="title_checkbox_mouse_emulation">컨트롤러를 마우스처럼 사용하기</string>
     <string name="perf_overlay_streamdetails">비디오 스트림 : %1$s %2$.2f FPS</string>
@@ -297,4 +297,108 @@
     <string name="toast_arbs_update_no_release">아직 게시된 ARBS-A 정식판이 없습니다.</string>
     <string name="toast_arbs_update_failed">업데이트를 확인하지 못했습니다. 네트워크를 확인한 뒤 다시 시도하세요.</string>
     <string name="toast_arbs_update_no_browser">브라우저를 찾지 못했습니다. 주소: %1$s</string>
+
+    <!-- ARBS-A UI2: 설정 화면 배치(분류·고급) - java/com/limelight/arbs/ArbsSettingsLayout.java -->
+    <string name="arbs_section_display">화면</string>
+    <string name="arbs_section_controller">컨트롤러 · APEX</string>
+    <string name="arbs_section_audio">소리</string>
+    <string name="arbs_section_input">입력</string>
+    <string name="arbs_section_connection">연결</string>
+    <string name="arbs_section_diagnostics">진단 · 로그</string>
+    <string name="arbs_section_about">정보</string>
+    <string name="title_arbs_advanced">고급 설정</string>
+    <string name="summary_arbs_advanced_collapsed">눌러서 고급 항목 펼치기</string>
+    <string name="summary_arbs_advanced_expanded">눌러서 고급 항목 접기</string>
+    <string name="arbs_advanced_section_title">고급 · %1$s</string>
+    <string name="title_arbs_gamepad1_always">1번 컨트롤러 항상 연결</string>
+    <string name="summary_arbs_gamepad1_always">켜면 컨트롤러가 없어도 호스트에 1번 컨트롤러가 항상 연결된 것으로 알립니다. 기본 끔.</string>
+    <string name="title_show_guide_button">가상 컨트롤러: 가이드 버튼 표시</string>
+    <string name="summary_show_guide_button">화면에 가이드 버튼을 표시합니다</string>
+
+    <!-- ARBS-A UI2: ARBS 항목 한국어 -->
+    <string name="category_arbs">ARBS</string>
+    <string name="title_arbs_about">ARBS-A 정보</string>
+    <string name="title_arbs_haptics_test">HD 햅틱 PS 컨트롤러로 보고(시험용)</string>
+    <string name="summary_arbs_haptics_test">시험 전용: 호스트에 이 컨트롤러를 PCM 햅틱이 있는 PlayStation 패드로 알려 햅틱을 받습니다. 받은 햅틱은 로그에만 남고 출력하지 않습니다. 끔 = 일반 동작.</string>
+    <string name="title_arbs_apex_first">APEX를 1번 컨트롤러로</string>
+    <string name="summary_arbs_apex_first">Flydigi APEX 6 동글이 연결되면 1번 컨트롤러가 되고, 기기 내장 패드는 호스트에 알리지 않습니다.</string>
+    <string name="title_arbs_input_diag">APEX 입력 진단 로그</string>
+    <string name="summary_arbs_input_diag">APEX 입력 원시 보고(IF0, 바뀔 때만, 초당 최대 20줄)와 해석한 값·호스트로 보낸 값을 로그에 남깁니다. 기본 끔.</string>
+    <string name="title_arbs_apex_amp">APEX 진동 세기</string>
+    <string name="summary_arbs_apex_amp">손잡이 진동의 최대 세기(0~127, 기본 127). 다음 스트림 연결 때 적용됩니다.</string>
+    <string-array name="arbs_apex_amp_names">
+        <item>0 (끔)</item>
+        <item>10</item>
+        <item>20</item>
+        <item>30</item>
+        <item>40</item>
+        <item>50</item>
+        <item>60</item>
+        <item>80</item>
+        <item>100</item>
+        <item>127 (기본)</item>
+    </string-array>
+    <string name="title_arbs_apex_gain">APEX 진동 증폭</string>
+    <string name="summary_arbs_apex_gain">소프트 제한기 앞에서 약한 진동을 키웁니다(진동 세기 상한은 넘지 않음). 기본 1.0. 다음 스트림 연결 때 적용됩니다.</string>
+    <string-array name="arbs_apex_gain_names">
+        <item>1.0 (기본)</item>
+        <item>2.0</item>
+        <item>3.0</item>
+        <item>4.0</item>
+        <item>6.0</item>
+        <item>8.0</item>
+    </string-array>
+    <string name="title_arbs_gate">잡음 게이트</string>
+    <string name="summary_arbs_gate">5 ms 입력 크기가 50 ms 동안 기준보다 작으면 출력을 0으로 줄입니다. 약한 진동(예: 발소리)이 사라질 수 있습니다. 기본 끔.</string>
+    <string-array name="arbs_gate_names">
+        <item>끔 (기본)</item>
+        <item>1 %FS</item>
+        <item>2 %FS</item>
+        <item>4 %FS</item>
+    </string-array>
+    <string name="title_arbs_curve">증폭 곡선</string>
+    <string name="summary_arbs_curve">기본 곡선 g*x/(1+(g-1)|x|) 또는 이득 x tanh 제한기.</string>
+    <string-array name="arbs_curve_names">
+        <item>기본 곡선 (기본)</item>
+        <item>이득 x tanh 제한기</item>
+    </string-array>
+    <string name="title_arbs_filter">저역 통과 필터 길이</string>
+    <string name="summary_arbs_filter">길수록 깨끗하지만 지연이 늘어납니다: 161탭 1.7 ms, 321탭 3.3 ms(기본), 641탭 6.7 ms.</string>
+    <string-array name="arbs_filter_names">
+        <item>161탭 (1.7 ms)</item>
+        <item>321탭 (3.3 ms, 기본)</item>
+        <item>641탭 (6.7 ms)</item>
+    </string-array>
+    <string name="title_arbs_verbose_log">상세 로그</string>
+    <string name="summary_arbs_verbose_log">로그 파일이 20 MB를 넘어도 1초 단위 줄을 계속 남깁니다. 끔 = 20 MB 뒤에는 1분 요약만. 다음 스트림 연결 때 적용됩니다.</string>
+    <string name="title_arbs_restore_defaults">기본값 복원</string>
+    <string name="summary_arbs_restore_defaults">APEX 진동 항목만 기본값으로 되돌립니다(세기 127, 증폭 1.0, 기본 곡선, 321탭, 게이트 끔, 지연 버퍼 자동, 트리거 켬/100%). 다음 스트림 연결 때 적용됩니다.</string>
+    <string name="toast_arbs_restore_defaults">기본값으로 복원했습니다. 다음 스트림 연결 때 적용됩니다.</string>
+    <string name="title_arbs_trigger">APEX 트리거 진동</string>
+    <string name="summary_arbs_trigger">호스트의 적응형 트리거 효과(피드백·진동·무기·활·펄스)를 APEX 트리거 진동으로 재생합니다. 끔 = 손잡이만. 다음 스트림 연결 때 적용됩니다.</string>
+    <string name="title_arbs_trigger_strength">APEX 트리거 세기</string>
+    <string name="summary_arbs_trigger_strength">트리거 진동 세기 배율(기본 100퍼센트). 최대 출력 127은 넘지 않습니다.</string>
+    <string-array name="arbs_trigger_strength_names">
+        <item>0 % (끔)</item>
+        <item>20 %</item>
+        <item>40 %</item>
+        <item>60 %</item>
+        <item>80 %</item>
+        <item>100 % (기본)</item>
+    </string-array>
+    <string name="title_arbs_jitter_fixed">진동 지연 버퍼</string>
+    <string name="summary_arbs_jitter_fixed">0 = 자동(적응형, 16-80 ms). 그 밖의 값은 고정 지연(ms).</string>
+    <string-array name="arbs_jitter_fixed_names">
+        <item>자동 (기본)</item>
+        <item>16 ms</item>
+        <item>24 ms</item>
+        <item>32 ms</item>
+        <item>48 ms</item>
+        <item>64 ms</item>
+        <item>80 ms</item>
+    </string-array>
+    <string name="title_arbs_apex_status">APEX 상태</string>
+    <string name="summary_arbs_apex_status">NONE (동글 연결 안 됨)</string>
+    <string name="title_arbs_open_log">ARBS 로그</string>
+    <string name="summary_arbs_open_log">수신 로그 보기·다운로드 폴더에 저장·복사</string>
 </resources>

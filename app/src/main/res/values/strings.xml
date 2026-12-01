@@ -182,7 +182,7 @@
     <string name="title_checkbox_xb1_driver">Xbox 360/One USB gamepad driver</string>
     <string name="summary_checkbox_xb1_driver">Enables a built-in USB driver for devices without native Xbox controller support</string>
     <string name="title_checkbox_usb_bind_all">Override native Xbox gamepad support</string>
-    <string name="summary_checkbox_usb_bind_all">Use Moonlight\'s USB driver for all supported gamepads, even if native Xbox controller support is present</string>
+    <string name="summary_checkbox_usb_bind_all">Use the built-in USB driver for all supported gamepads, even if native Xbox controller support is present</string>
     <string name="title_checkbox_mouse_emulation">Mouse emulation via gamepad</string>
     <string name="summary_checkbox_mouse_emulation">Long pressing the Start button will switch the gamepad into mouse mode</string>
     <string name="title_checkbox_flip_face_buttons">Flip face buttons</string>
@@ -205,11 +205,11 @@
     <string name="category_on_screen_controls_settings">On-screen Controls Settings</string>
     <string name="title_checkbox_show_onscreen_controls">Show on-screen controls</string>
     <string name="summary_checkbox_show_onscreen_controls">Show virtual controller overlay on touchscreen</string>
-    <string name="title_checkbox_vibrate_osc">Enable vibration</string>
+    <string name="title_checkbox_vibrate_osc">On-screen controls vibration</string>
     <string name="summary_checkbox_vibrate_osc">Vibrates your device to emulate rumble for the on-screen controls</string>
-    <string name="title_only_l3r3">Only show L3 and R3</string>
+    <string name="title_only_l3r3">On-screen controls: only L3 and R3</string>
     <string name="summary_only_l3r3">Hide all virtual buttons except L3 and R3</string>
-    <string name="title_show_guide_button">Show Guide Button</string>
+    <string name="title_show_guide_button">On-screen controls: show Guide button</string>
     <string name="summary_show_guide_button">Show the guide button on screen</string>
     <string name="title_reset_osc">Clear saved on-screen controls layout</string>
     <string name="summary_reset_osc">Resets all on-screen controls to their default size and position</string>
@@ -218,7 +218,7 @@
     <string name="toast_reset_osc_success">On-screen controls reset to default</string>
     <string name="title_osc_opacity">Change opacity of on-screen controls</string>
     <string name="summary_osc_opacity">Make the on-screen controls more/less transparent</string>
-    <string name="dialog_title_osc_opacity">Change opacity</string>
+    <string name="dialog_title_osc_opacity">On-screen controls opacity</string>
     <string name="suffix_osc_opacity">%</string>
 
     <string name="category_ui_settings">UI Settings</string>
@@ -230,7 +230,21 @@
     <string name="summary_checkbox_small_icon_mode">Smaller box art in the app grid allows more apps to be visible on screen</string>
 
     <string name="category_host_settings">Host Settings</string>
-    <string name="category_arbs">ARBS (A1-4)</string>
+    <string name="category_arbs">ARBS</string>
+    <!-- ARBS-A UI2: settings layout (sections, Advanced block) - see java/com/limelight/arbs/ArbsSettingsLayout.java -->
+    <string name="arbs_section_display">Display</string>
+    <string name="arbs_section_controller">Controller · APEX</string>
+    <string name="arbs_section_audio">Audio</string>
+    <string name="arbs_section_input">Input</string>
+    <string name="arbs_section_connection">Connection</string>
+    <string name="arbs_section_diagnostics">Diagnostics · log</string>
+    <string name="arbs_section_about">About</string>
+    <string name="title_arbs_advanced">Advanced settings</string>
+    <string name="summary_arbs_advanced_collapsed">Tap to show more options</string>
+    <string name="summary_arbs_advanced_expanded">Tap to hide the advanced options</string>
+    <string name="arbs_advanced_section_title">Advanced · %1$s</string>
+    <string name="title_arbs_gamepad1_always">Always connect gamepad 1</string>
+    <string name="summary_arbs_gamepad1_always">When on, the host always sees gamepad 1 even if no controller is connected. Off by default.</string>
     <string name="title_arbs_about">About ARBS-A</string>
     <string name="title_arbs_check_updates">Check for updates</string>
     <string name="summary_arbs_check_updates">Off by default. When on, ARBS-A asks GitHub for the latest stable ARBS-A release at app start and offers to open its Releases page. Nothing is downloaded or installed.</string>
@@ -244,12 +258,12 @@
     <string name="toast_arbs_update_no_browser">No browser found. Open %1$s</string>
     <string name="title_arbs_haptics_test">Report PS controller with HD haptics (test)</string>
     <string name="summary_arbs_haptics_test">Test only: tells the host this controller is a PlayStation pad with PCM haptics so the host sends haptics. They are only logged, never output. Off = normal behavior.</string>
-    <string name="title_arbs_apex_first">APEX first (A1-2)</string>
+    <string name="title_arbs_apex_first">APEX as controller 1</string>
     <string name="summary_arbs_apex_first">When a Flydigi APEX 6 dongle is connected, it becomes controller 1 and the built-in pad is not reported to the host.</string>
     <string name="title_arbs_input_diag">APEX input diagnostic log</string>
     <string name="summary_arbs_input_diag">Log raw IF0 reports (changes only, max 20 lines/s) with parsed values and the values sent to the host. Default off.</string>
     <string name="title_arbs_apex_amp">APEX grip haptics strength</string>
-    <string name="summary_arbs_apex_amp">Maximum grip amplitude (maximum 127, same as ASB; default 127). Applies when the next stream connects.</string>
+    <string name="summary_arbs_apex_amp">Maximum grip vibration strength (0 to 127, default 127). Applies when the next stream connects.</string>
     <string-array name="arbs_apex_amp_names">
         <item>0 (off)</item>
         <item>10</item>
@@ -260,7 +274,7 @@
         <item>60</item>
         <item>80</item>
         <item>100</item>
-        <item>127 (default, same as ASB)</item>
+        <item>127 (default)</item>
     </string-array>
     <string-array name="arbs_apex_amp_values">
         <item>0</item>
@@ -275,7 +289,7 @@
         <item>127</item>
     </string-array>
     <string name="title_arbs_apex_gain">APEX haptics gain</string>
-    <string name="summary_arbs_apex_gain">Gain before the soft limiter (the strength limit above is never exceeded). Default 1.0 (same as ASB gain 100 percent). Applies when the next stream connects.</string>
+    <string name="summary_arbs_apex_gain">Boosts weak vibration before the soft limiter (the strength limit is never exceeded). Default 1.0. Applies when the next stream connects.</string>
     <string-array name="arbs_apex_gain_names">
         <item>1.0 (default)</item>
         <item>2.0</item>
@@ -293,7 +307,7 @@
         <item>8.0</item>
     </string-array>
     <string name="title_arbs_gate">Noise gate</string>
-    <string name="summary_arbs_gate">Fades the output to 0 when the 5 ms input level stays below the threshold for 50 ms. Weak vibration (for example footsteps) may disappear. Off by default (ASB has no gate).</string>
+    <string name="summary_arbs_gate">Fades the output to 0 when the 5 ms input level stays below the threshold for 50 ms. Weak vibration (for example footsteps) may disappear. Off by default.</string>
     <string-array name="arbs_gate_names">
         <item>Off (default)</item>
         <item>1 %FS</item>
@@ -307,10 +321,10 @@
         <item>4</item>
     </string-array>
     <string name="title_arbs_curve">Amplification curve</string>
-    <string name="summary_arbs_curve">ASB curve g*x/(1+(g-1)|x|) (default) or the earlier gain x tanh limiter.</string>
+    <string name="summary_arbs_curve">Standard curve g*x/(1+(g-1)|x|) (default) or the gain x tanh limiter.</string>
     <string-array name="arbs_curve_names">
-        <item>ASB curve (default)</item>
-        <item>Gain x tanh limiter (A1-3d)</item>
+        <item>Standard curve (default)</item>
+        <item>Gain x tanh limiter</item>
     </string-array>
     <string-array name="arbs_curve_values">
         <item>asb</item>
@@ -331,12 +345,12 @@
     <string name="title_arbs_verbose_log">Verbose log</string>
     <string name="summary_arbs_verbose_log">Keeps the per-second log lines even when the log file exceeds 20 MB. Off = only the 1-minute summary after 20 MB. Applies when the next stream connects.</string>
     <string name="title_arbs_restore_defaults">Restore defaults</string>
-    <string name="summary_arbs_restore_defaults">Resets only the ARBS output items below to the defaults (strength 127, gain 1.0, ASB curve, 321 taps, gate off, jitter auto, trigger on/100%). Applies when the next stream connects.</string>
+    <string name="summary_arbs_restore_defaults">Resets only the APEX vibration items to the defaults (strength 127, gain 1.0, standard curve, 321 taps, gate off, delay buffer automatic, trigger on/100%). Applies when the next stream connects.</string>
     <string name="toast_arbs_restore_defaults">Defaults restored. They apply when the next stream connects.</string>
     <string name="title_arbs_trigger">APEX trigger haptics</string>
-    <string name="summary_arbs_trigger">Plays the host adaptive-trigger effects (Feedback, Vibration, Weapon, Bow, pulse train) as APEX trigger vibration, using the same method as ASB. Off = grips only. Applies when the next stream connects.</string>
+    <string name="summary_arbs_trigger">Plays the host adaptive-trigger effects (Feedback, Vibration, Weapon, Bow, pulse train) as APEX trigger vibration. Off = grips only. Applies when the next stream connects.</string>
     <string name="title_arbs_trigger_strength">APEX trigger strength</string>
-    <string name="summary_arbs_trigger_strength">Linear scale of the trigger output (ASB trigger-strength, default 100 percent). The ASB limit of 127 is never exceeded.</string>
+    <string name="summary_arbs_trigger_strength">Scales the trigger vibration (default 100 percent). The maximum output of 127 is never exceeded.</string>
     <string-array name="arbs_trigger_strength_names">
         <item>0 % (off)</item>
         <item>20 %</item>
@@ -353,7 +367,7 @@
         <item>80</item>
         <item>100</item>
     </string-array>
-    <string name="title_arbs_jitter_fixed">Jitter buffer fixed delay</string>
+    <string name="title_arbs_jitter_fixed">Vibration delay buffer</string>
     <string name="summary_arbs_jitter_fixed">0 = automatic (adaptive, 16-80 ms). Otherwise a fixed delay in ms.</string>
     <string-array name="arbs_jitter_fixed_names">
         <item>Automatic (default)</item>
@@ -378,7 +392,7 @@
     <string name="title_arbs_open_log">ARBS log</string>
     <string name="summary_arbs_open_log">View, save to Downloads or copy the receive log</string>
     <string name="title_checkbox_enable_sops">Optimize game settings</string>
-    <string name="summary_checkbox_enable_sops">Allow GFE to modify game settings for optimal streaming</string>
+    <string name="summary_checkbox_enable_sops">Sends the optimize-game-settings request to the host (Vibepollo uses it for its display settings). The effect depends on the host.</string>
     <string name="title_checkbox_host_audio">Play audio on PC</string>
     <string name="summary_checkbox_host_audio">Play audio from the computer and this device</string>
 

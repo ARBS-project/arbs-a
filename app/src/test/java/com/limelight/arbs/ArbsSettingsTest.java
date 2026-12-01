@@ -99,6 +99,30 @@ public class ArbsSettingsTest {
         }
     }
 
+    /** UI2: 0.1.2 이하의 옛 값(usb_driver 끔, 시험 항목 켬, 무음 모드 1~3)은 시작 때 한 번에 고정값으로 정리된다. */
+    @Test
+    public void rg01OldValuesAreCleanedToFixedValuesUi2() {
+        for (String silence : new String[]{"1", "2", "3"}) {
+            Fake f = new Fake();
+            f.m.put(ArbsSettings.VERSION_KEY, 1);                 // 0.1.2 설치 상태
+            f.m.put("checkbox_usb_driver", false);
+            f.m.put("checkbox_arbs_haptics_test", true);
+            f.m.put("list_arbs_silence_mode", silence);
+            f.m.put("checkbox_mouse_emulation", true);            // 저장값 있음 -> 그대로
+            f.m.put("list_resolution", "1280x720");
+            List<String> ch = ArbsSettings.migrate(f);
+            assertEquals(ch.toString(), 4, ch.size());            // 무음 삭제 + 버전 + 고정 2
+            assertFalse(f.m.containsKey("list_arbs_silence_mode"));
+            assertEquals(Boolean.TRUE, f.m.get("checkbox_usb_driver"));
+            assertEquals(Boolean.FALSE, f.m.get("checkbox_arbs_haptics_test"));
+            assertEquals(Boolean.TRUE, f.m.get("checkbox_mouse_emulation"));
+            assertEquals("1280x720", f.m.get("list_resolution"));
+            assertEquals(ArbsSettings.CURRENT_VERSION, f.m.get(ArbsSettings.VERSION_KEY));
+            assertFalse(ArbsSettings.getBool(f, "checkbox_arbs_haptics_test"));
+            assertTrue(ArbsSettings.migrate(f).isEmpty());
+        }
+    }
+
     /** PreferenceConfiguration 이 읽는 ARBS 키는 모두 ArbsSettings 에 있어야 한다(없으면 getList 예외로 설정 읽기에서 앱 종료). */
     @Test
     public void rg01PreferenceConfigurationReadsOnlyKnownKeys() throws Exception {
