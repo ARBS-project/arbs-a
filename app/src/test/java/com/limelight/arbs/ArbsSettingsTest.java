@@ -68,9 +68,76 @@ public class ArbsSettingsTest {
         f.m.put("list_arbs_jitter_fixed", "0");
         f.m.put("checkbox_arbs_apex_first", true);
         List<String> ch = ArbsSettings.migrate(f);
-        assertEquals(1, ch.size()); // 버전만
+        assertEquals(2, ch.size()); // H033: 무음 1 -> 4 이전(한 번) + 버전
         assertEquals("40", f.m.get("list_arbs_apex_amp"));
         assertEquals("4.0", f.m.get("list_arbs_apex_gain"));
+        assertEquals("4", f.m.get("list_arbs_silence_mode"));
+        assertEquals("0", f.m.get("list_arbs_gate"));
+        assertEquals("321", f.m.get("list_arbs_filter"));
+    }
+
+    // ---- H033 RG-01 (EA-H033-R-01): 무음 처리 기본값 1 -> 4, 기존 설치의 1 은 한 번만 4 로 이전
+
+    @Test
+    public void rg01SilenceDefaultIsFour() {
+        assertEquals("4", ArbsSettings.spec("list_arbs_silence_mode").def);
+        assertEquals(4, ArbsSettings.getInt(new Fake(), "list_arbs_silence_mode"));
+    }
+
+    @Test
+    public void rg01StoredOneMigratesToFourOnceThenUserChoiceKept() {
+        Fake f = new Fake();
+        f.m.put(ArbsSettings.VERSION_KEY, ArbsSettings.CURRENT_VERSION);   // 0.1.1 설치 상태
+        f.m.put("list_arbs_silence_mode", "1");
+        List<String> ch = ArbsSettings.migrate(f);
+        assertEquals(1, ch.size());
+        assertTrue(ch.get(0), ch.get(0).contains("1 -> 4"));
+        assertEquals("4", f.m.get("list_arbs_silence_mode"));
+        assertEquals(Boolean.TRUE, f.m.get(ArbsSettings.SILENCE4_MIGRATED_KEY));
+        // 사용자가 나중에 다시 1 을 고름 -> 다음 시작(migrate)에서도 그대로
+        f.m.put("list_arbs_silence_mode", "1");
+        assertTrue(ArbsSettings.migrate(f).isEmpty());
+        assertTrue(ArbsSettings.migrate(f).isEmpty());
+        assertEquals("1", f.m.get("list_arbs_silence_mode"));
+        assertEquals(1, ArbsSettings.getInt(f, "list_arbs_silence_mode"));
+    }
+
+    @Test
+    public void rg01OtherStoredValuesAreNotTouched() {
+        for (String v : new String[]{"2", "3", "4"}) {
+            Fake f = new Fake();
+            f.m.put(ArbsSettings.VERSION_KEY, ArbsSettings.CURRENT_VERSION);
+            f.m.put("list_arbs_silence_mode", v);
+            assertTrue(v, ArbsSettings.migrate(f).isEmpty());
+            assertEquals(v, f.m.get("list_arbs_silence_mode"));
+            assertEquals(Boolean.TRUE, f.m.get(ArbsSettings.SILENCE4_MIGRATED_KEY));   // 표시는 남김(이후 1 선택은 유지)
+            f.m.put("list_arbs_silence_mode", "1");
+            assertTrue(ArbsSettings.migrate(f).isEmpty());
+            assertEquals("1", f.m.get("list_arbs_silence_mode"));
+        }
+    }
+
+    @Test
+    public void rg01FreshInstallGetsFourAndMarker() {
+        Fake f = new Fake();   // 새 설치: 저장값 없음(ArbsApp 의 migrate 가 setDefaultValues 보다 먼저)
+        ArbsSettings.migrate(f);
+        assertEquals(Boolean.TRUE, f.m.get(ArbsSettings.SILENCE4_MIGRATED_KEY));
+        assertNull(f.m.get("list_arbs_silence_mode"));
+        f.m.put("list_arbs_silence_mode", "4");   // setDefaultValues 가 XML 기본값 4 를 씀
+        assertTrue(ArbsSettings.migrate(f).isEmpty());
+        assertEquals(4, ArbsSettings.getInt(f, "list_arbs_silence_mode"));
+    }
+
+    @Test
+    public void rg01OutOfListSilenceBecomesFour() {
+        Fake f = new Fake();
+        f.m.put("list_arbs_silence_mode", "9");
+        ArbsSettings.migrate(f);
+        assertEquals("4", f.m.get("list_arbs_silence_mode"));
+        Fake g = new Fake();
+        g.m.put("list_arbs_silence_mode", 1);   // 자료형 Integer -> 기본값 4
+        ArbsSettings.migrate(g);
+        assertEquals("4", g.m.get("list_arbs_silence_mode"));
     }
 
     @Test
@@ -121,7 +188,7 @@ public class ArbsSettingsTest {
         assertEquals(127, ArbsSettings.getInt(f, "list_arbs_apex_amp"));
         assertEquals(1.0f, ArbsSettings.getFloat(f, "list_arbs_apex_gain"), 0f);
         assertEquals(0f, ArbsSettings.getFloat(f, "list_arbs_gate"), 0f);
-        assertEquals(1, ArbsSettings.getInt(f, "list_arbs_silence_mode"));
+        assertEquals(4, ArbsSettings.getInt(f, "list_arbs_silence_mode"));   // H033 RG-01: 기본 4
         assertEquals(321, ArbsSettings.getInt(f, "list_arbs_filter"));
         assertEquals(0, ArbsSettings.getInt(f, "list_arbs_jitter_fixed"));
         assertEquals("asb", ArbsSettings.getList(f, "list_arbs_curve"));

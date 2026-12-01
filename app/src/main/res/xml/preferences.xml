@@ -255,7 +255,7 @@
             android:summary="@string/summary_arbs_silence_mode"
             android:entries="@array/arbs_silence_mode_names"
             android:entryValues="@array/arbs_silence_mode_values"
-            android:defaultValue="1" />
+            android:defaultValue="4" />
         <ListPreference
             android:key="list_arbs_curve"
             android:title="@string/title_arbs_curve"

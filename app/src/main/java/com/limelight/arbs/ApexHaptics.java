@@ -25,6 +25,54 @@ public final class ApexHaptics {
 
     public static ApexHaptics get() { return INSTANCE; }
 
+    // ---------------------------------------------------------------- H033 RG-01 시험 seam(동작 변경 없음)
+    // 시계와 IF2 송수신을 인터페이스 뒤로 옮겼다. 앱은 아래 SYSTEM_CLOCK·UsbPort(이전과 같은 호출)를 쓰고,
+    // 단위 시험(ApexRg01Test)은 가상 시계·모의 포트로 엔진 루프를 같은 스레드에서 돌린다(core tests/fakes.h 방식).
+
+    /** 엔진이 쓰는 시간 함수. 앱 구현 = System.nanoTime / SystemClock.uptimeMillis / Thread.sleep / LockSupport.parkNanos. */
+    interface Clock {
+        long nanoTime();
+        long uptimeMillis();
+        void sleepMs(long ms) throws InterruptedException;
+        void parkNanos(long ns);
+    }
+
+    /** IF2 OUT 0x06 / IN 0x83 bulk 송수신. 반환값은 UsbDeviceConnection.bulkTransfer 와 같다(보낸/받은 바이트 수, 실패 음수). */
+    interface Port {
+        int maxPacketSize();
+        int bulkOut(byte[] f, int len, int timeoutMs);
+        int bulkIn(byte[] buf, int len, int timeoutMs);
+    }
+
+    static final Clock SYSTEM_CLOCK = new Clock() {
+        @Override public long nanoTime() { return System.nanoTime(); }
+        @Override public long uptimeMillis() { return SystemClock.uptimeMillis(); }
+        @Override public void sleepMs(long ms) throws InterruptedException { Thread.sleep(ms); }
+        @Override public void parkNanos(long ns) { LockSupport.parkNanos(ns); }
+    };
+
+    private static final class UsbPort implements Port {
+        private final UsbDeviceConnection conn;
+        private final UsbEndpoint epIn, epOut;
+
+        UsbPort(UsbDeviceConnection conn, UsbEndpoint epIn, UsbEndpoint epOut) {
+            this.conn = conn;
+            this.epIn = epIn;
+            this.epOut = epOut;
+        }
+
+        @Override public int maxPacketSize() { return epIn.getMaxPacketSize(); }
+        @Override public int bulkOut(byte[] f, int len, int timeoutMs) { return conn.bulkTransfer(epOut, f, len, timeoutMs); }
+        @Override public int bulkIn(byte[] buf, int len, int timeoutMs) { return conn.bulkTransfer(epIn, buf, len, timeoutMs); }
+    }
+
+    private final Clock clock;
+
+    private ApexHaptics() { this(SYSTEM_CLOCK); }
+
+    /** 단위 시험용(가상 시계). 앱은 {@link #get()} 싱글톤만 쓴다. */
+    ApexHaptics(Clock clock) { this.clock = clock; }
+
     public enum State { NONE, PROBING, READY, UNSUPPORTED }
 
     private static final int IF_ID = 2;
@@ -72,8 +120,7 @@ public final class ApexHaptics {
     private volatile int apexNumber = -1;
     private volatile long lastPcmNs;
 
-    private UsbDeviceConnection conn;
-    private UsbEndpoint epIn, epOut;
+    private Port port;
     private Thread thread;
 
     // PCM 콜백 스레드 전용
@@ -117,21 +164,42 @@ public final class ApexHaptics {
             ArbsLog.i("APEX 햅틱 불가: IF2 의 IN 0x83/OUT 0x06 을 찾지 못함 - 아무것도 보내지 않음");
             return;
         }
-        conn = c;
-        epIn = in;
-        epOut = out;
+        port = new UsbPort(c, in, out);
         policy.resetAll();
         retryRequested = false;
         startThread();
     }
 
     private void startThread() {
-        terminate = false;
-        active = false;
-        state = State.PROBING;
+        prepareRun();
         thread = new Thread(this::run, "arbs-apex");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private void prepareRun() {
+        terminate = false;
+        active = false;
+        state = State.PROBING;
+    }
+
+    /**
+     * H033 RG-01 시험 seam: attach() 의 준비(포트 설정 + 정책 초기화)와 같은 일을 한 뒤 엔진 루프를 <b>호출한 스레드에서</b> 돌린다.
+     * 끝내려면 시계 이벤트에서 {@link #requestTerminate(String)}. 앱 코드는 쓰지 않는다.
+     */
+    void runInlineForTest(Port p) {
+        port = p;
+        policy.resetAll();
+        retryRequested = false;
+        prepareRun();
+        run();
+    }
+
+    /** detach() 의 종료 요청 부분(이유 기록 + 루프 종료 표시). detach 는 이 뒤에 스레드를 기다린다. */
+    void requestTerminate(String reason) {
+        ArbsLog.i("APEX 엔진 종료 요청: " + reason);
+        stopReason = reason;
+        terminate = true;
     }
 
     // ---------------------------------------------------------------- A1-3b: 준비 재시도
@@ -141,7 +209,7 @@ public final class ApexHaptics {
 
     /** ApexController.handleRead 에서 IF0 입력 리포트마다 호출(가벼움). 끊겼다 다시 오면 UNSUPPORTED 재시도. */
     public void onInputReport() {
-        if (policy.onInput(SystemClock.uptimeMillis())) {
+        if (policy.onInput(clock.uptimeMillis())) {
             retryRequested = true;
             ArbsLog.i("APEX 입력 리포트 재개 감지 -> 준비 재시도 요청");
         }
@@ -151,7 +219,7 @@ public final class ApexHaptics {
     public synchronized String manualRetry() {
         Thread t = thread;
         if (t == null || !t.isAlive()) {
-            if (conn == null || epIn == null || epOut == null) {
+            if (port == null) {
                 ArbsLog.i("APEX 다시 연결: 동글 미연결(NONE) - 할 수 없음");
                 return "동글 미연결";
             }
@@ -187,12 +255,10 @@ public final class ApexHaptics {
         }
         if (t == null) {
             state = State.NONE;
-            conn = null;
+            port = null;
             return;
         }
-        ArbsLog.i("APEX 엔진 종료 요청: " + reason);
-        stopReason = reason;
-        terminate = true;
+        requestTerminate(reason);
         try {
             t.join(1500);
         } catch (InterruptedException ignored) {
@@ -200,7 +266,7 @@ public final class ApexHaptics {
         }
         state = State.NONE;
         apexNumber = -1;
-        conn = null;
+        port = null;
     }
 
     private volatile String stopReason = "";
@@ -228,7 +294,7 @@ public final class ApexHaptics {
         jitter.setFixed(jitterFixedMs);
         arrival.reset();
         userStopped = false;
-        stats.reset(System.nanoTime());                 // A1-5
+        stats.reset(clock.nanoTime());                 // A1-5
         stats.batteryStart(lastProbeBattery);
         rumbleBase = totRumbleCalls;
         trigBase = trig.stats();
@@ -253,7 +319,7 @@ public final class ApexHaptics {
         if (!trigOn() || !sessionRunning) return;
         int num = apexNumber;
         if (num >= 0 && (controller & 0xFFFF) != num) return;
-        long now = System.nanoTime();
+        long now = clock.nanoTime();
         if ((eventFlags & 0x08) != 0) logTriggerEvent(trig.onEffect(true, typeLeft, left, now));
         if ((eventFlags & 0x04) != 0) logTriggerEvent(trig.onEffect(false, typeRight, right, now));
     }
@@ -299,7 +365,7 @@ public final class ApexHaptics {
         if (summaryEmitted) return;
         summaryEmitted = true;
         syncExternalCounters();
-        ArbsLog.i(stats.sessionLine(System.nanoTime(), reason));
+        ArbsLog.i(stats.sessionLine(clock.nanoTime(), reason));
     }
 
     private String sessionText() { return sessionRunning ? "연결됨" : "없음"; }
@@ -309,14 +375,14 @@ public final class ApexHaptics {
     /** A1-5: 종료 직전 배터리 값. GetInfo 1회(기존 허용 프레임), 실패·예외는 무시하고 -1. */
     private int queryBattery() {
         try {
-            byte[] buf = rxBuf != null ? rxBuf : new byte[Math.max(epIn.getMaxPacketSize(), 64)];
+            byte[] buf = rxBuf != null ? rxBuf : new byte[Math.max(port.maxPacketSize(), 64)];
             byte[] req = ApexProtocol.buildGetInfo();
-            if (conn.bulkTransfer(epOut, req, req.length, 200) != req.length) return -1;
-            long t0 = SystemClock.uptimeMillis();
+            if (port.bulkOut(req, req.length, 200) != req.length) return -1;
+            long t0 = clock.uptimeMillis();
             int tries = 0;
-            while (SystemClock.uptimeMillis() - t0 < 300 && tries < 32) {
+            while (clock.uptimeMillis() - t0 < 300 && tries < 32) {
                 tries++;
-                int n = conn.bulkTransfer(epIn, buf, buf.length, 50);
+                int n = port.bulkIn(buf, buf.length, 50);
                 if (n > 0) {
                     ApexProtocol.Info info = ApexProtocol.parse(buf, n);
                     if (info != null && info.checksumOk) return info.battery;
@@ -350,11 +416,11 @@ public final class ApexHaptics {
     }
 
     private void waitInactive(long ms) {
-        long end = SystemClock.uptimeMillis() + ms;
+        long end = clock.uptimeMillis() + ms;
         Thread t = thread;
-        while (active && t != null && t.isAlive() && SystemClock.uptimeMillis() < end) {
+        while (active && t != null && t.isAlive() && clock.uptimeMillis() < end) {
             try {
-                Thread.sleep(5);
+                clock.sleepMs(5);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -369,7 +435,7 @@ public final class ApexHaptics {
     public void onRumble(int low16, int high16) {
         totRumbleCalls++;
         if (!active) totRumbleInactive++;
-        rumble.set(low16, high16, System.nanoTime());
+        rumble.set(low16, high16, clock.nanoTime());
     }
 
     private volatile long totRumbleCalls, totRumbleInactive;
@@ -377,7 +443,7 @@ public final class ApexHaptics {
     /** PCM 콜백(제어 수신 스레드)에서 호출. 블로킹 없음: 필터 + 큐 push 만. */
     public void onPcm(short controller, int sequence, short[] pcm, int frames) {
         totCalls++;
-        arrival.add(System.nanoTime());
+        arrival.add(clock.nanoTime());
         if (!active) {
             winInactive++;
             totInactive++;
@@ -396,7 +462,7 @@ public final class ApexHaptics {
         }
         haveSeq = true;
         lastSeq = sequence;
-        lastPcmNs = System.nanoTime();
+        lastPcmNs = clock.nanoTime();
         winPackets++;
         pipe.process(pcm, frames);
     }
@@ -427,7 +493,7 @@ public final class ApexHaptics {
                 // A1-3: 오디오급 우선순위(실패해도 무시)
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
             } catch (Throwable ignored) { }
-            long statsAt = System.nanoTime();
+            long statsAt = clock.nanoTime();
             long lastSendNs = 0;
             int zeroRun = 0;
             boolean timeoutLogged = false;
@@ -439,17 +505,17 @@ public final class ApexHaptics {
                 boolean want = state == State.READY && sessionRunning && !paused && !userStopped;
                 if (want && !active) {
                     if (!activate()) break;
-                    sched.start(System.nanoTime());
+                    sched.start(clock.nanoTime());
                     lastSendNs = 0;
                     zeroRun = 0;
                     timeoutLogged = false;
-                    statsAt = System.nanoTime();
+                    statsAt = clock.nanoTime();
                     jitter.reset(statsAt);
                 } else if (!want && active) {
                     deactivate(currentStopReason());
                 }
                 if (!active) {
-                    Thread.sleep(15);
+                    clock.sleepMs(15);
                     continue;
                 }
                 if (suspended) {
@@ -466,26 +532,26 @@ public final class ApexHaptics {
                             ArbsLog.i("APEX 재활성 전송 실패 -> 엔진 중단");
                             break;
                         }
-                        Thread.sleep(ApexProtocol.ENABLE_WAIT_MS);
+                        clock.sleepMs(ApexProtocol.ENABLE_WAIT_MS);
                         suspended = false;
                         resumeCount++;
-                        sched.start(System.nanoTime());
+                        sched.start(clock.nanoTime());
                         lastSendNs = 0;
                         zeroRun = 0;
-                        jitter.reset(System.nanoTime());
-                        trimBlockedUntilNs = System.nanoTime() + 150_000_000L;
+                        jitter.reset(clock.nanoTime());
+                        trimBlockedUntilNs = clock.nanoTime() + 150_000_000L;
                     } else {
                         pipe.trimTo(16);
-                        LockSupport.parkNanos(8_000_000L);
+                        clock.parkNanos(8_000_000L);
                     }
                     continue;
                 }
                 // ---- 한 틱 (8 ms 슬롯, 절대 기한)
-                long now = System.nanoTime();
+                long now = clock.nanoTime();
                 long late = now - sched.target();
                 sched.poll(now, dec);
                 if (dec.waitNs > 0) {
-                    LockSupport.parkNanos(dec.waitNs);
+                    clock.parkNanos(dec.waitNs);
                     if (Thread.interrupted()) throw new InterruptedException();
                     continue;
                 }
@@ -496,7 +562,7 @@ public final class ApexHaptics {
                 }
                 sched.consume();
                 boolean catchingUp = dec.catchingUp;
-                now = System.nanoTime();
+                now = clock.nanoTime();
                 if (rumble.checkTimeout(now)) {
                     stats.add(ArbsSessionStats.RUMBLE_TIMEOUTS, 1);
                     ArbsLog.i("APEX rumble 타임아웃(3초 무갱신) -> 진동 정지");
@@ -576,9 +642,9 @@ public final class ApexHaptics {
                 if (!send) silenceSkipped++;
                 if (send) {
                     byte[] f = trigEnabled ? ApexProtocol.realtimeFrame(l, r, trigOut.samples, true, trigRoute) : ApexProtocol.gripFrame(l, r);
-                    long x0 = System.nanoTime();
+                    long x0 = clock.nanoTime();
                     boolean ok = sendFrame(f, "0x57");
-                    long xd = System.nanoTime() - x0;
+                    long xd = clock.nanoTime() - x0;
                     xferSum += xd;
                     xferMax = Math.max(xferMax, xd);
                     xferN++;
@@ -595,9 +661,9 @@ public final class ApexHaptics {
                         driveFrames++;
                     }
                     if (!catchingUp) {
-                        long r0 = System.nanoTime();
+                        long r0 = clock.nanoTime();
                         rxPoll();
-                        long rd = System.nanoTime() - r0;
+                        long rd = clock.nanoTime() - r0;
                         rxSum += rd;
                         rxMax = Math.max(rxMax, rd);
                         rxN++;
@@ -635,8 +701,8 @@ public final class ApexHaptics {
     private void logStats(long windowNs) {
         double sec = Math.max(0.001, windowNs / 1e9);
         // A1-3d: 도착 간격 p95 -> 지터 버퍼 자동 목표(p95 + 4 ms). 조용한 창에서도 계산한다.
-        arrival.snapshotAndReset(System.nanoTime(), arrSnap);
-        jitter.adaptFromP95(arrSnap.p95Ms, arrSnap.packets, System.nanoTime());
+        arrival.snapshotAndReset(clock.nanoTime(), arrSnap);
+        jitter.adaptFromP95(arrSnap.p95Ms, arrSnap.packets, clock.nanoTime());
         int packets = winPackets;
         winPackets = 0;
         int gaps = winGaps;
@@ -653,7 +719,7 @@ public final class ApexHaptics {
         stats.add(ArbsSessionStats.GRIP_FRAMES, sentFrames);
         stats.silenceMs(arrSnap.maxSilenceMs);
         syncExternalCounters();
-        long nowStats = System.nanoTime();
+        long nowStats = clock.nanoTime();
         if (stats.minuteDue(nowStats)) ArbsLog.i(stats.minuteLine(nowStats, sessionText(), apexText()));
         final boolean perSec = ArbsLog.perSecondAllowed();   // 20 MB 초과 + 상세 로그 꺼짐이면 1초 줄 생략
         if (packets == 0 && driveFrames == 0 && rumbleFrames == 0 && sentFrames < 120 && gaps == 0) {
@@ -731,13 +797,13 @@ public final class ApexHaptics {
     /** GetInfo 1회(A0 와 같은 IF2 교환). Pro + 그립 햅틱 + 체크섬 일치일 때만 true. */
     private boolean probeUntilReady() throws InterruptedException {
         // 1) 첫 IF0 입력 리포트 대기(최대 3초, 없으면 그래도 진행)
-        long w0 = SystemClock.uptimeMillis();
+        long w0 = clock.uptimeMillis();
         if (!policy.inputSeen()) {
             ArbsLog.i("APEX 준비: 첫 IF0 입력 리포트 대기(최대 " + ApexProbePolicy.INPUT_WAIT_MS + "ms)");
-            while (!terminate && !policy.inputSeen() && SystemClock.uptimeMillis() - w0 < ApexProbePolicy.INPUT_WAIT_MS) {
-                Thread.sleep(20);
+            while (!terminate && !policy.inputSeen() && clock.uptimeMillis() - w0 < ApexProbePolicy.INPUT_WAIT_MS) {
+                clock.sleepMs(20);
             }
-            ArbsLog.i(policy.inputSeen() ? "APEX 준비: 첫 입력 리포트 수신(" + (SystemClock.uptimeMillis() - w0) + "ms 후)"
+            ArbsLog.i(policy.inputSeen() ? "APEX 준비: 첫 입력 리포트 수신(" + (clock.uptimeMillis() - w0) + "ms 후)"
                     : "APEX 준비: 입력 리포트 없이 대기 만료 - 그래도 GetInfo 송신");
         }
         // 2) GetInfo 재시도(1초 간격, 최대 10회). 모두 실패해야 UNSUPPORTED. UNSUPPORTED 후에도 재시도 요청을 기다린다.
@@ -759,14 +825,14 @@ public final class ApexHaptics {
                 }
                 if (terminate) return false;
                 if (!policy.onAttemptFailed()) break;
-                long s0 = SystemClock.uptimeMillis();
-                while (!terminate && SystemClock.uptimeMillis() - s0 < ApexProbePolicy.RETRY_INTERVAL_MS) Thread.sleep(20);
+                long s0 = clock.uptimeMillis();
+                while (!terminate && clock.uptimeMillis() - s0 < ApexProbePolicy.RETRY_INTERVAL_MS) clock.sleepMs(20);
             } while (!terminate);
             if (terminate) return false;
             state = State.UNSUPPORTED;
             ArbsLog.i("APEX 햅틱 불가(UNSUPPORTED): " + policy.attempt() + "회 시도 실패. [APEX 다시 연결] 또는 동글/컨트롤러 재연결(입력 재개)로 재시도합니다");
             retryRequested = false;
-            while (!terminate && !retryRequested) Thread.sleep(100);
+            while (!terminate && !retryRequested) clock.sleepMs(100);
             if (terminate) return false;
             retryRequested = false;
             ArbsLog.i("APEX 준비 재시도 시작(처음부터)");
@@ -776,27 +842,27 @@ public final class ApexHaptics {
 
     /** GetInfo 1회. 0=통과, 1=무응답/형식 불일치(재시도), 2=응답은 정상이나 지원 불가(재시도 무의미), 3=중단. */
     private int probe() throws InterruptedException {
-        byte[] buf = new byte[Math.max(epIn.getMaxPacketSize(), 64)];
+        byte[] buf = new byte[Math.max(port.maxPacketSize(), 64)];
         rxBuf = buf;
         int drained = 0;
-        long t0 = SystemClock.uptimeMillis();
-        while (drained < 128 && SystemClock.uptimeMillis() - t0 < 200) {
-            if (conn.bulkTransfer(epIn, buf, buf.length, 10) <= 0) break;
+        long t0 = clock.uptimeMillis();
+        while (drained < 128 && clock.uptimeMillis() - t0 < 200) {
+            if (port.bulkIn(buf, buf.length, 10) <= 0) break;
             drained++;
         }
         byte[] req = ApexProtocol.buildGetInfo();
-        int sent = conn.bulkTransfer(epOut, req, req.length, 1000);
+        int sent = port.bulkOut(req, req.length, 1000);
         ArbsLog.i("APEX GetInfo 송신(IF2 OUT 0x06, 32바이트 1회): 반환 " + sent + ", 큐 비우기 " + drained + "건");
         if (sent != req.length) {
             ArbsLog.i("APEX GetInfo 전송 실패(반환 " + sent + ") - 재시도 대상");
             return 1;
         }
-        long start = SystemClock.uptimeMillis();
+        long start = clock.uptimeMillis();
         ApexProtocol.Info info = null;
         int count = 0;
-        while (SystemClock.uptimeMillis() - start < 600 && info == null && count < 64 && !terminate) {
-            int left = (int) Math.max(1, Math.min(100, 600 - (SystemClock.uptimeMillis() - start)));
-            int n = conn.bulkTransfer(epIn, buf, buf.length, left);
+        while (clock.uptimeMillis() - start < 600 && info == null && count < 64 && !terminate) {
+            int left = (int) Math.max(1, Math.min(100, 600 - (clock.uptimeMillis() - start)));
+            int n = port.bulkIn(buf, buf.length, left);
             if (n > 0) {
                 count++;
                 info = ApexProtocol.parse(buf, n);
@@ -859,7 +925,7 @@ public final class ApexHaptics {
             sendStopSequence();
             return false;
         }
-        Thread.sleep(ApexProtocol.ENABLE_WAIT_MS);
+        clock.sleepMs(ApexProtocol.ENABLE_WAIT_MS);
         active = true;
         return true;
     }
@@ -884,7 +950,7 @@ public final class ApexHaptics {
         int ok = 0;
         for (int i = 0; i < 3; i++) {
             if (sendFrame(ApexProtocol.neutralFrame(), "정지 중립")) ok++;
-            try { Thread.sleep(ApexProtocol.FRAME_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try { clock.sleepMs(ApexProtocol.FRAME_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }
         for (byte[] f : ApexProtocol.disablePair()) if (sendFrame(f, "정지 0x53")) ok++;
         return ok;
@@ -903,7 +969,7 @@ public final class ApexHaptics {
             return false;
         }
         try {
-            int n = conn.bulkTransfer(epOut, f, f.length, 100);
+            int n = port.bulkOut(f, f.length, 100);
             if (n != f.length) {
                 ArbsLog.i("APEX 송신 이상(" + label + "): 반환 " + n);
                 stats.add(ArbsSessionStats.USB_ERRORS, 1);
@@ -920,7 +986,7 @@ public final class ApexHaptics {
     /** 송신 직후 IN 을 1 ms 만 읽어 버린다(A0 와 같은 방식). 처음 20건만 로그. */
     private void rxPoll() {
         try {
-            int n = conn.bulkTransfer(epIn, rxBuf, rxBuf.length, 1);
+            int n = port.bulkIn(rxBuf, rxBuf.length, 1);
             if (n > 0) {
                 rxTotal++;
                 if (rxLogged < MAX_RX_LOG) {
@@ -934,9 +1000,9 @@ public final class ApexHaptics {
     private void drainRx() {
         try {
             int k = 0;
-            long t0 = SystemClock.uptimeMillis();
-            while (k < 8 && SystemClock.uptimeMillis() - t0 < 100) {
-                int n = conn.bulkTransfer(epIn, rxBuf, rxBuf.length, 20);
+            long t0 = clock.uptimeMillis();
+            while (k < 8 && clock.uptimeMillis() - t0 < 100) {
+                int n = port.bulkIn(rxBuf, rxBuf.length, 20);
                 if (n <= 0) break;
                 k++;
                 if (rxLogged < MAX_RX_LOG) {
