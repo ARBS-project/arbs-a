@@ -138,41 +138,98 @@ public class ArbsSettingsLayoutTest {
         return s;
     }
 
-    private static int count(String tier) {
+    /** Number of table rows with this tier, counted from the table itself (UI2 R-03: no fixed numbers in the tests). */
+    private static int count(List<ArbsSettingsLayout.Row> rows, String tier) {
         int n = 0;
-        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) if (r.tier.equals(tier)) n++;
+        for (ArbsSettingsLayout.Row r : rows) if (r.tier.equals(tier)) n++;
+        return n;
+    }
+
+    /** Rows of one section and tier in screen order (order, ties keep the table order), computed from the table. */
+    private static List<String> keysOf(List<ArbsSettingsLayout.Row> rows, String section, String tier) {
+        List<ArbsSettingsLayout.Row> sel = new ArrayList<>();
+        for (ArbsSettingsLayout.Row r : rows) if (r.section.equals(section) && r.tier.equals(tier)) sel.add(r);
+        Collections.sort(sel, (a, b) -> Integer.compare(a.order, b.order));
+        List<String> k = new ArrayList<>();
+        for (ArbsSettingsLayout.Row r : sel) k.add(r.key);
+        return k;
+    }
+
+    /** Hidden rows with a fixed value (these are written to the stored settings). Read from the table, never listed by hand. */
+    static List<ArbsSettingsLayout.Row> fixedRows() {
+        List<ArbsSettingsLayout.Row> out = new ArrayList<>();
+        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) {
+            if (r.isHidden() && r.fixed != null && ArbsSettingsLayout.valueType(r.key) != ArbsSettingsLayout.ValueType.NONE) out.add(r);
+        }
+        return out;
+    }
+
+    /** The stored form of a row's fixed value (what enforceHidden writes). */
+    static Object fixedStored(ArbsSettingsLayout.Row r) {
+        switch (ArbsSettingsLayout.valueType(r.key)) {
+            case BOOL: return Boolean.parseBoolean(r.fixed);
+            case INT: return Integer.parseInt(r.fixed);
+            default: return r.fixed;
+        }
+    }
+
+    /**
+     * A valid stored value of the right type that differs from the fixed value (an "old" value from an earlier app version).
+     * ARBS lists take another allowed value (ArbsSettings.migrate would otherwise also replace it); if there is none, the
+     * fixed value itself (then nothing changes - see {@link #changedByEnforce}).
+     */
+    static Object otherStored(ArbsSettingsLayout.Row r) {
+        switch (ArbsSettingsLayout.valueType(r.key)) {
+            case BOOL: return !Boolean.parseBoolean(r.fixed);
+            case INT: return Integer.parseInt(r.fixed) + 1;
+            default:
+                ArbsSettings.Spec s = ArbsSettings.spec(r.key);
+                if (s == null) return r.fixed + "_old";
+                for (String v : s.allowed) if (!v.equals(r.fixed)) return v;
+                return r.fixed;
+        }
+    }
+
+    /** Number of hidden fixed rows whose {@link #otherStored} value really differs (= change lines of enforceHidden). */
+    static int changedByEnforce(List<ArbsSettingsLayout.Row> fixed) {
+        int n = 0;
+        for (ArbsSettingsLayout.Row r : fixed) if (!otherStored(r).equals(fixedStored(r))) n++;
         return n;
     }
 
     // ---------------- the table against preferences.xml ----------------
 
+    /**
+     * Rules and format only. Which option is basic/advanced/hidden is decided by the table alone (CC_TASK_UI2_S2 §2,
+     * EA-UI2-R-03), so no tier, count or Q1/Q3/Q5 decision is fixed here: a one-line table edit must not break this test.
+     */
     @Test
-    public void tableIsValidAndHasTheAgreedTiers() {
+    public void tableIsValidAndHasAFixedFormat() throws Exception {
         List<ArbsSettingsLayout.Row> rows = ArbsSettingsLayout.rows();
         assertTrue(ArbsSettingsLayout.validate(rows).toString(), ArbsSettingsLayout.validate(rows).isEmpty());
-        assertEquals(58, rows.size());              // UI2_OPTIONS.csv app=A rows
-        assertEquals(13, count("basic"));
-        assertEquals(43, count("advanced"));        // 42 + sops (보류 -> Q5 advanced)
-        assertEquals(2, count("hidden"));
-        // Q3: basic vibration items
-        for (String k : new String[]{"arbs_apex_status", "list_arbs_apex_amp", "checkbox_arbs_trigger", "list_arbs_trigger_strength", "arbs_restore_defaults"}) {
-            assertEquals(k, "basic", ArbsSettingsLayout.row(k).tier);
-            assertEquals(k, "controller", ArbsSettingsLayout.row(k).section);
+        assertEquals("one row per preferences.xml option", xmlPrefs().size(), rows.size());
+        assertEquals("every row has one known tier", rows.size(),
+                count(rows, "basic") + count(rows, "advanced") + count(rows, "hidden"));
+        for (ArbsSettingsLayout.Row r : rows) {
+            assertEquals(r.key, r.isHidden() ? r.fixed : null, ArbsSettingsLayout.fixedValue(r.key));
         }
-        for (String k : new String[]{"list_arbs_apex_gain", "list_arbs_gate", "list_arbs_curve", "list_arbs_filter", "list_arbs_jitter_fixed"}) {
-            assertEquals(k, "advanced", ArbsSettingsLayout.row(k).tier);
-        }
-        // Q5
-        assertEquals("advanced", ArbsSettingsLayout.row("checkbox_enable_sops").tier);
-        // Q1 + test-only option
-        assertEquals("hidden", ArbsSettingsLayout.row("checkbox_usb_driver").tier);
-        assertEquals("true", ArbsSettingsLayout.fixedValue("checkbox_usb_driver"));
-        assertEquals("hidden", ArbsSettingsLayout.row("checkbox_arbs_haptics_test").tier);
-        assertEquals("false", ArbsSettingsLayout.fixedValue("checkbox_arbs_haptics_test"));
-        assertNull(ArbsSettingsLayout.fixedValue("list_resolution"));
         assertNull(ArbsSettingsLayout.fixedValue("no_such_key"));
         assertEquals(Arrays.asList("display", "controller", "audio", "input", "connection", "diagnostics", "about"), ArbsSettingsLayout.SECTIONS);
+        assertEquals(Arrays.asList("basic", "advanced", "hidden"), ArbsSettingsLayout.TIERS);
         assertEquals(Arrays.asList("key", "common_id", "section", "tier", "order", "fixed", "label_key"), ArbsSettingsLayout.COLUMNS);
+    }
+
+    /**
+     * RG-01 safety guard (intended, keep): ARBS-A has no silence handling option since 0.1.2 (mode 4 always, EA-H033-R-02).
+     * Adding a silence row to the table or preferences.xml must fail here on purpose.
+     */
+    @Test
+    public void rg01NoSilenceOptionInTheTableIntendedGuard() throws Exception {
+        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) {
+            assertFalse(r.key, r.key.contains("silence"));
+            assertFalse(r.key, r.commonId.contains("silence"));
+        }
+        assertNull(xmlByKey().get("list_arbs_silence_mode"));
     }
 
     @Test
@@ -255,15 +312,24 @@ public class ArbsSettingsLayoutTest {
             if (p.entryValues != null) assertTrue(r.key + " fixed " + r.fixed, arr.get(p.entryValues).contains(r.fixed));
             ArbsSettings.Spec s = ArbsSettings.spec(r.key);
             if (s != null && !s.isBool) assertTrue(r.key, s.allowed.contains(r.fixed));
-            // the fixed values chosen in UI2 equal the XML defaults (an older app version reads the same thing)
-            assertEquals(r.key, p.def, r.fixed);
+            // (UI2 R-03) no "fixed = XML default" rule: the fixed value is a table decision like the tier
         }
     }
 
+    /**
+     * R2: a hidden dependency target never makes android.preference look up a missing key - the plan turns it into a static
+     * state with the target's fixed value (StreamSettings clears the XML dependency). Which targets are hidden is the table's
+     * choice, so this is checked for whatever the table says. Q1 code change: checkbox_usb_bind_all has no XML dependency.
+     */
     @Test
-    public void noXmlDependencyPointsToAHiddenOptionR2() throws Exception {
-        for (Map.Entry<String, String> d : xmlDeps().entrySet()) {
-            assertFalse(d.getKey() + " depends on hidden " + d.getValue(), ArbsSettingsLayout.row(d.getValue()).isHidden());
+    public void hiddenDependencyTargetsBecomeStaticR2() throws Exception {
+        Map<String, String> deps = xmlDeps();
+        ArbsSettingsLayout.Plan open = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, true, deps);
+        for (ArbsSettingsLayout.Dep d : open.deps.values()) {
+            ArbsSettingsLayout.Row target = ArbsSettingsLayout.row(d.target);
+            if (!target.isHidden()) continue;
+            assertFalse(d.key, d.register);
+            assertEquals(d.key, target.fixed, d.targetFixed);
         }
         assertNull(xmlByKey().get("checkbox_usb_bind_all").dependency);
     }
@@ -272,50 +338,73 @@ public class ArbsSettingsLayoutTest {
 
     @Test
     public void hiddenOptionsAreNeverPlaced() throws Exception {
+        List<ArbsSettingsLayout.Row> rows = ArbsSettingsLayout.rows();
         for (boolean expanded : new boolean[]{false, true}) {
-            List<String> visible = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, expanded, xmlDeps()).visibleKeys();
-            assertFalse(visible.contains("checkbox_usb_driver"));
-            assertFalse(visible.contains("checkbox_arbs_haptics_test"));
+            List<String> visible = ArbsSettingsLayout.plan(rows, null, expanded, xmlDeps()).visibleKeys();
+            for (ArbsSettingsLayout.Row r : rows) if (r.isHidden()) assertFalse(r.key, visible.contains(r.key));
             assertEquals("each placed once", new HashSet<>(visible).size(), visible.size());
         }
-        List<String> all = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, true, xmlDeps()).visibleKeys();
-        assertEquals(58 - 2, all.size());
+        List<String> all = ArbsSettingsLayout.plan(rows, null, true, xmlDeps()).visibleKeys();
+        assertEquals("placed = table rows that are not hidden", rows.size() - count(rows, "hidden"), all.size());
     }
 
+    /** Screen plan against the counts and groups computed from the table (UI2 R-03: nothing fixed by hand). */
     @Test
     public void advancedCollapseAndExpand() throws Exception {
-        ArbsSettingsLayout.Plan closed = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, false, xmlDeps());
-        ArbsSettingsLayout.Plan open = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, true, xmlDeps());
-        assertTrue(closed.hasToggle());
-        assertTrue(open.hasToggle());
-        assertEquals(13, closed.visibleKeys().size());
-        assertEquals(13 + 43, open.visibleKeys().size());
-        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) {
-            assertEquals(r.key, r.tier.equals("basic"), closed.visibleKeys().contains(r.key));
-            assertEquals(r.key, !r.isHidden(), open.visibleKeys().contains(r.key));
+        List<ArbsSettingsLayout.Row> rows = ArbsSettingsLayout.rows();
+        Map<String, String> deps = xmlDeps();
+        ArbsSettingsLayout.Plan closed = ArbsSettingsLayout.plan(rows, null, false, deps);
+        ArbsSettingsLayout.Plan open = ArbsSettingsLayout.plan(rows, null, true, deps);
+        int basic = count(rows, "basic");
+        int advanced = count(rows, "advanced");
+        assertEquals(advanced > 0, closed.hasToggle());
+        assertEquals(advanced > 0, open.hasToggle());
+        assertEquals("collapsed = basic rows of the table", basic, closed.visibleKeys().size());
+        assertEquals("expanded = basic + advanced rows of the table", basic + advanced, open.visibleKeys().size());
+        checkPlan(rows, closed, false, deps);
+        checkPlan(rows, open, true, deps);
+        // groups: basic sections in screen order, toggle, (advanced sections), tail sections; keys in "order"
+        assertEquals(expectedShape(rows, false), shape(closed));
+        assertEquals(expectedShape(rows, true), shape(open));
+        for (ArbsSettingsLayout.Plan p : new ArbsSettingsLayout.Plan[]{closed, open}) {
+            for (ArbsSettingsLayout.Group g : p.groups) {
+                if (g.section == null) continue;
+                assertEquals(g.kind + ":" + g.section, keysOf(rows, g.section, g.kind), g.keys);
+            }
         }
-        // collapsed: display, controller, audio, input | toggle | about  (connection/diagnostics have no basic rows)
-        assertEquals(Arrays.asList("basic:display", "basic:controller", "basic:audio", "basic:input", "toggle:null", "basic:about"), shape(closed));
-        assertEquals(Arrays.asList("basic:display", "basic:controller", "basic:audio", "basic:input", "toggle:null",
-                "advanced:display", "advanced:controller", "advanced:audio", "advanced:input", "advanced:connection",
-                "advanced:diagnostics", "advanced:about", "basic:about"), shape(open));
-        assertEquals(Arrays.asList("list_resolution", "list_fps", "seekbar_bitrate_kbps", "checkbox_stretch_video"), closed.groups.get(0).keys);
-        assertEquals(Arrays.asList("arbs_apex_status", "list_arbs_apex_amp", "checkbox_arbs_trigger", "list_arbs_trigger_strength", "arbs_restore_defaults"),
-                closed.groups.get(1).keys);
-        // every dependency registers when both sides are on screen
-        for (ArbsSettingsLayout.Dep d : open.deps.values()) assertTrue(d.key, d.register);
-        assertEquals(xmlDeps().size(), open.deps.size());
-        assertTrue(closed.deps.isEmpty());   // no basic option has a dependency
         // nothing advanced on this device -> no toggle
         Set<String> allAdvanced = new HashSet<>();
-        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) if (r.tier.equals("advanced")) allAdvanced.add(r.key);
-        assertFalse(ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), allAdvanced, true, xmlDeps()).hasToggle());
+        for (ArbsSettingsLayout.Row r : rows) if (r.tier.equals("advanced")) allAdvanced.add(r.key);
+        assertFalse(ArbsSettingsLayout.plan(rows, allAdvanced, true, deps).hasToggle());
+    }
+
+    private static List<String> expectedShape(List<ArbsSettingsLayout.Row> rows, boolean expanded) {
+        List<String> s = new ArrayList<>();
+        for (String sec : ArbsSettingsLayout.SECTIONS) {
+            if (!ArbsSettingsLayout.TAIL_SECTIONS.contains(sec) && !keysOf(rows, sec, "basic").isEmpty()) s.add("basic:" + sec);
+        }
+        if (count(rows, "advanced") > 0) {
+            s.add("toggle:null");
+            if (expanded) {
+                for (String sec : ArbsSettingsLayout.SECTIONS) if (!keysOf(rows, sec, "advanced").isEmpty()) s.add("advanced:" + sec);
+            }
+        }
+        for (String sec : ArbsSettingsLayout.SECTIONS) {
+            if (ArbsSettingsLayout.TAIL_SECTIONS.contains(sec) && !keysOf(rows, sec, "basic").isEmpty()) s.add("basic:" + sec);
+        }
+        return s;
     }
 
     @Test
     public void deviceHiddenOptionsAreLeftOut() throws Exception {
+        // the rows used here are set to advanced in a copy, so the check does not depend on their tier in the table
+        List<ArbsSettingsLayout.Row> rows = new ArrayList<>(ArbsSettingsLayout.rows());
+        for (String k : new String[]{"checkbox_enable_hdr", "checkbox_show_onscreen_controls", "checkbox_vibrate_osc", "checkbox_only_show_L3R3"}) {
+            ArbsSettingsLayout.Row r = ArbsSettingsLayout.row(k);
+            replace(rows, k, r.section, "advanced", null);
+        }
         Set<String> dev = new HashSet<>(Arrays.asList("checkbox_enable_hdr", "checkbox_show_onscreen_controls", "checkbox_vibrate_osc"));
-        ArbsSettingsLayout.Plan p = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), dev, true, xmlDeps());
+        ArbsSettingsLayout.Plan p = ArbsSettingsLayout.plan(rows, dev, true, xmlDeps());
         for (String k : dev) assertFalse(k, p.visibleKeys().contains(k));
         // dependents of a device-hidden target get a static state instead of a missing-target lookup
         ArbsSettingsLayout.Dep d = p.deps.get("checkbox_only_show_L3R3");
@@ -356,7 +445,7 @@ public class ArbsSettingsLayoutTest {
                 }
             }
         }
-        assertEquals(58 * 3 * 7 * 2, plans);
+        assertEquals(base.size() * 3 * 7 * 2, plans);
     }
 
     private static void checkPlan(List<ArbsSettingsLayout.Row> rows, ArbsSettingsLayout.Plan p, boolean expanded, Map<String, String> deps) {
@@ -383,6 +472,13 @@ public class ArbsSettingsLayoutTest {
     public void exampleOneLineChanges() throws Exception {
         Map<String, String> deps = xmlDeps();
         List<ArbsSettingsLayout.Row> rows = new ArrayList<>(ArbsSettingsLayout.rows());
+        // start state of the rows involved, set in the copy (independent of the real table)
+        replace(rows, "list_arbs_apex_gain", "controller", "advanced", null);
+        replace(rows, "checkbox_stretch_video", "display", "basic", null);
+        replace(rows, "checkbox_mouse_emulation", "controller", "advanced", null);
+        replace(rows, "analog_scrolling", "controller", "advanced", null);
+        replace(rows, "checkbox_show_onscreen_controls", "input", "advanced", null);
+        replace(rows, "seekbar_osc_opacity", "input", "advanced", null);
         // advanced -> basic
         replace(rows, "list_arbs_apex_gain", "controller", "basic", null);
         // basic -> hidden with a fixed value
@@ -392,15 +488,21 @@ public class ArbsSettingsLayoutTest {
         // a dependent moved to basic in another section while its target stays advanced
         replace(rows, "seekbar_osc_opacity", "display", "basic", null);
         ArbsSettingsLayout.Plan closed = ArbsSettingsLayout.plan(rows, null, false, deps);
-        assertTrue(closed.groups.get(1).keys.contains("list_arbs_apex_gain"));
+        assertTrue(group(closed, "basic", "controller").keys.contains("list_arbs_apex_gain"));
         assertFalse(closed.visibleKeys().contains("checkbox_stretch_video"));
-        assertTrue(closed.groups.get(0).keys.contains("seekbar_osc_opacity"));
+        assertTrue(group(closed, "basic", "display").keys.contains("seekbar_osc_opacity"));
         assertFalse(closed.deps.get("seekbar_osc_opacity").register);         // target collapsed
         ArbsSettingsLayout.Plan open = ArbsSettingsLayout.plan(rows, null, true, deps);
         assertTrue(open.deps.get("seekbar_osc_opacity").register);            // target now on screen
         ArbsSettingsLayout.Dep scroll = open.deps.get("analog_scrolling");
         assertFalse(scroll.register);
         assertEquals("false", scroll.targetFixed);                            // greyed out like the fixed target
+    }
+
+    private static ArbsSettingsLayout.Group group(ArbsSettingsLayout.Plan p, String kind, String section) {
+        for (ArbsSettingsLayout.Group g : p.groups) if (g.kind.equals(kind) && section.equals(g.section)) return g;
+        fail(kind + ":" + section);
+        return null;
     }
 
     private static void replace(List<ArbsSettingsLayout.Row> rows, String key, String section, String tier, String fixed) {
@@ -420,7 +522,8 @@ public class ArbsSettingsLayoutTest {
         bad.add(with(base, 0, base.get(0).with("screen", "basic", null)));          // unknown section
         bad.add(with(base, 0, base.get(0).with("display", "folded", null)));        // unknown tier
         bad.add(with(base, 0, base.get(0).with("display", "basic", "1920x1080")));  // fixed on a shown row
-        bad.add(with(base, 10, base.get(10).with("controller", "hidden", "x")));    // fixed on a display row (arbs_apex_status)
+        ArbsSettingsLayout.Row status = ArbsSettingsLayout.row("arbs_apex_status");
+        bad.add(with(base, base.indexOf(status), status.with("controller", "hidden", "x")));   // fixed on a display row
         bad.add(with(base, base.size() - 1, base.get(0)));                           // duplicate key
         ArbsSettingsLayout.Row usb = ArbsSettingsLayout.row("checkbox_usb_driver");
         bad.add(with(base, base.indexOf(usb), usb.with("controller", "hidden", "yes")));   // not a boolean
@@ -449,29 +552,40 @@ public class ArbsSettingsLayoutTest {
 
     // ---------------- hidden fixed values reach the engine ----------------
 
+    /**
+     * Every hidden row with a fixed value (read from the table, e.g. usb_driver true / haptics_test false in 0.1.3): an old
+     * stored value is replaced, a missing one written, a wrong type corrected, and ArbsSettings reads return the fixed value.
+     */
     @Test
     public void hiddenFixedValuesReachTheEngineReads() {
+        List<ArbsSettingsLayout.Row> fixed = fixedRows();
         ArbsSettingsTest.Fake f = new ArbsSettingsTest.Fake();
-        f.m.put("checkbox_usb_driver", false);         // 0.1.2: user turned the driver off
-        f.m.put("checkbox_arbs_haptics_test", true);   // 0.1.2: test option left on
+        for (ArbsSettingsLayout.Row r : fixed) f.m.put(r.key, otherStored(r));   // e.g. 0.1.2: user turned the driver off
         // ArbsSettings read already returns the fixed value, even before the stored value is cleaned up
-        assertFalse(ArbsSettings.getBool(f, "checkbox_arbs_haptics_test"));
+        for (ArbsSettingsLayout.Row r : fixed) {
+            ArbsSettings.Spec s = ArbsSettings.spec(r.key);
+            if (s == null) continue;
+            if (s.isBool) assertEquals(r.key, Boolean.parseBoolean(r.fixed), ArbsSettings.getBool(f, r.key));
+            else assertEquals(r.key, r.fixed, ArbsSettings.getList(f, r.key));
+        }
         List<String> ch = ArbsSettingsLayout.enforceHidden(f);
-        assertEquals(ch.toString(), 2, ch.size());
-        assertEquals(Boolean.TRUE, f.m.get("checkbox_usb_driver"));
-        assertEquals(Boolean.FALSE, f.m.get("checkbox_arbs_haptics_test"));
-        assertTrue(f.getBoolean("checkbox_usb_driver", false));   // what PreferenceConfiguration reads
+        assertEquals(ch.toString(), changedByEnforce(fixed), ch.size());
+        for (ArbsSettingsLayout.Row r : fixed) assertEquals(r.key, fixedStored(r), f.m.get(r.key));   // what PreferenceConfiguration reads
         assertTrue(ArbsSettingsLayout.enforceHidden(f).isEmpty());
         // missing keys are written silently
         ArbsSettingsTest.Fake empty = new ArbsSettingsTest.Fake();
         assertTrue(ArbsSettingsLayout.enforceHidden(empty).isEmpty());
-        assertEquals(Boolean.TRUE, empty.m.get("checkbox_usb_driver"));
-        assertEquals(Boolean.FALSE, empty.m.get("checkbox_arbs_haptics_test"));
+        for (ArbsSettingsLayout.Row r : fixed) assertEquals(r.key, fixedStored(r), empty.m.get(r.key));
         // wrong stored type is corrected too
         ArbsSettingsTest.Fake odd = new ArbsSettingsTest.Fake();
-        odd.m.put("checkbox_usb_driver", "false");
+        for (ArbsSettingsLayout.Row r : fixed) odd.m.put(r.key, fixedStored(r) instanceof String ? (Object) Integer.valueOf(7) : r.fixed);
         ArbsSettingsLayout.enforceHidden(odd);
-        assertEquals(Boolean.TRUE, odd.m.get("checkbox_usb_driver"));
+        for (ArbsSettingsLayout.Row r : fixed) assertEquals(r.key, fixedStored(r), odd.m.get(r.key));
+        // rows that are not hidden are never touched
+        ArbsSettingsTest.Fake shown = new ArbsSettingsTest.Fake();
+        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) if (!r.isHidden()) shown.m.put(r.key, "stored");
+        ArbsSettingsLayout.enforceHidden(shown);
+        for (ArbsSettingsLayout.Row r : ArbsSettingsLayout.rows()) if (!r.isHidden()) assertEquals(r.key, "stored", shown.m.get(r.key));
     }
 
     /** PreferenceConfiguration.readPreferences applies the table before it reads anything (engine settings). */
@@ -612,13 +726,16 @@ public class ArbsSettingsLayoutTest {
         String csv = ArbsSettingsLayout.toCsv(ArbsSettingsLayout.rows());
         String[] lines = csv.split("\n");
         assertEquals("key,common_id,section,tier,order,fixed,label_key", lines[0]);
-        assertEquals(59, lines.length);
-        Pattern row = Pattern.compile("^[a-zA-Z0-9_]+,[a-z0-9_]+,(display|controller|audio|input|connection|diagnostics|about),(basic|advanced|hidden),[0-9]+,(true|false|)?,[a-zA-Z0-9_]+$");
+        List<ArbsSettingsLayout.Row> rows = ArbsSettingsLayout.rows();
+        assertEquals("header + one line per table row", rows.size() + 1, lines.length);
+        Pattern row = Pattern.compile("^[a-zA-Z0-9_]+,[a-z0-9_]+,(display|controller|audio|input|connection|diagnostics|about),(basic|advanced|hidden),[0-9]+,[a-zA-Z0-9_.x-]*,[a-zA-Z0-9_]+$");
         for (int i = 1; i < lines.length; i++) {
             Matcher m = row.matcher(lines[i]);
             assertTrue(lines[i], m.matches());
+            ArbsSettingsLayout.Row r = rows.get(i - 1);   // table order
+            assertEquals(r.key + "," + r.commonId + "," + r.section + "," + r.tier + "," + r.order + ","
+                    + (r.fixed == null ? "" : r.fixed) + "," + r.labelKey, lines[i]);
         }
-        assertTrue(csv.contains("\ncheckbox_usb_driver,a_usb_driver,controller,hidden,900,true,title_checkbox_xb1_driver\n"));
         // build helper: ARBS_LAYOUT_CSV=<path> writes the file (out/UI2/layout_A.csv)
         String out = System.getenv("ARBS_LAYOUT_CSV");
         if (out != null && !out.isEmpty()) {

@@ -99,26 +99,39 @@ public class ArbsSettingsTest {
         }
     }
 
-    /** UI2: 0.1.2 이하의 옛 값(usb_driver 끔, 시험 항목 켬, 무음 모드 1~3)은 시작 때 한 번에 고정값으로 정리된다. */
+    /**
+     * UI2: 0.1.2 이하의 옛 값(무음 모드 1~3, 숨김 항목의 다른 값 - 0.1.3 표에서는 usb_driver 끔·시험 항목 켬)은 시작 때 한 번에
+     * 정리된다. 무음 삭제는 RG-01 안전장치(고정). 숨김 항목 목록은 배치 표에서 읽는다(EA-UI2-R-03: 표 한 줄 수정으로 시험이 깨지지 않게).
+     */
     @Test
     public void rg01OldValuesAreCleanedToFixedValuesUi2() {
+        List<ArbsSettingsLayout.Row> fixed = ArbsSettingsLayoutTest.fixedRows();
         for (String silence : new String[]{"1", "2", "3"}) {
             Fake f = new Fake();
             f.m.put(ArbsSettings.VERSION_KEY, 1);                 // 0.1.2 설치 상태
-            f.m.put("checkbox_usb_driver", false);
-            f.m.put("checkbox_arbs_haptics_test", true);
             f.m.put("list_arbs_silence_mode", silence);
-            f.m.put("checkbox_mouse_emulation", true);            // 저장값 있음 -> 그대로
-            f.m.put("list_resolution", "1280x720");
+            Map<String, Object> kept = new HashMap<>();           // 저장값 있음 -> 그대로 (숨김 고정이 아닌 경우)
+            kept.put("checkbox_mouse_emulation", true);
+            kept.put("list_resolution", "1280x720");
+            for (Map.Entry<String, Object> e : kept.entrySet()) {
+                if (ArbsSettingsLayout.fixedValue(e.getKey()) == null) f.m.put(e.getKey(), e.getValue());
+                else f.m.put(e.getKey(), ArbsSettingsLayoutTest.otherStored(ArbsSettingsLayout.row(e.getKey())));
+            }
+            for (ArbsSettingsLayout.Row r : fixed) {
+                if (!f.m.containsKey(r.key)) f.m.put(r.key, ArbsSettingsLayoutTest.otherStored(r));
+            }
             List<String> ch = ArbsSettings.migrate(f);
-            assertEquals(ch.toString(), 4, ch.size());            // 무음 삭제 + 버전 + 고정 2
+            assertEquals(ch.toString(), 2 + ArbsSettingsLayoutTest.changedByEnforce(fixed), ch.size());   // 무음 삭제 + 버전 + 숨김 고정 정리 수
             assertFalse(f.m.containsKey("list_arbs_silence_mode"));
-            assertEquals(Boolean.TRUE, f.m.get("checkbox_usb_driver"));
-            assertEquals(Boolean.FALSE, f.m.get("checkbox_arbs_haptics_test"));
-            assertEquals(Boolean.TRUE, f.m.get("checkbox_mouse_emulation"));
-            assertEquals("1280x720", f.m.get("list_resolution"));
+            for (ArbsSettingsLayout.Row r : fixed) {
+                assertEquals(r.key, ArbsSettingsLayoutTest.fixedStored(r), f.m.get(r.key));
+                ArbsSettings.Spec s = ArbsSettings.spec(r.key);
+                if (s != null && s.isBool) assertEquals(r.key, Boolean.parseBoolean(r.fixed), ArbsSettings.getBool(f, r.key));
+            }
+            for (Map.Entry<String, Object> e : kept.entrySet()) {
+                if (ArbsSettingsLayout.fixedValue(e.getKey()) == null) assertEquals(e.getKey(), e.getValue(), f.m.get(e.getKey()));
+            }
             assertEquals(ArbsSettings.CURRENT_VERSION, f.m.get(ArbsSettings.VERSION_KEY));
-            assertFalse(ArbsSettings.getBool(f, "checkbox_arbs_haptics_test"));
             assertTrue(ArbsSettings.migrate(f).isEmpty());
         }
     }
