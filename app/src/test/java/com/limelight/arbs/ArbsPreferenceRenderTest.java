@@ -89,7 +89,7 @@ public class ArbsPreferenceRenderTest {
             }
             checked++;
         }
-        assertTrue("ListPreference 가 하나도 검사되지 않음", checked == 8);
+        assertTrue("ListPreference 가 하나도 검사되지 않음", checked == 7);   // H033: 무음 처리 항목 제거(8 -> 7)
     }
 
     @Test
@@ -109,7 +109,7 @@ public class ArbsPreferenceRenderTest {
             assertEquals(key, e.getAttribute("android:defaultValue"), s.def);
             arbs++;
         }
-        assertEquals(8, arbs);
+        assertEquals(7, arbs);   // H033: 무음 처리 항목 제거(8 -> 7)
     }
 
     @Test

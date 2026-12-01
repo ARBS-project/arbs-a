@@ -306,20 +306,6 @@
         <item>2</item>
         <item>4</item>
     </string-array>
-    <string name="title_arbs_silence_mode">Silence handling</string>
-    <string name="summary_arbs_silence_mode">What to do while the game sends no haptics. Diagnostic options 2-4 may change the faint-noise behavior. Applies when the next stream connects (the apply time is logged).</string>
-    <string-array name="arbs_silence_mode_names">
-        <item>1: Neutral keepalive every 50 ms (ASB, earlier default)</item>
-        <item>2: Neutral keepalive every 200 ms</item>
-        <item>3: Deactivate grip after 2 s of silence, reactivate on signal</item>
-        <item>4: Stop sending frames during silence (grip stays active, default)</item>
-    </string-array>
-    <string-array name="arbs_silence_mode_values">
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-    </string-array>
     <string name="title_arbs_curve">Amplification curve</string>
     <string name="summary_arbs_curve">ASB curve g*x/(1+(g-1)|x|) (default) or the earlier gain x tanh limiter.</string>
     <string-array name="arbs_curve_names">
@@ -345,7 +331,7 @@
     <string name="title_arbs_verbose_log">Verbose log</string>
     <string name="summary_arbs_verbose_log">Keeps the per-second log lines even when the log file exceeds 20 MB. Off = only the 1-minute summary after 20 MB. Applies when the next stream connects.</string>
     <string name="title_arbs_restore_defaults">Restore defaults</string>
-    <string name="summary_arbs_restore_defaults">Resets only the ARBS output items below to the defaults (strength 127, gain 1.0, ASB curve, 321 taps, gate off, silence mode 4, jitter auto, trigger on/100%). Applies when the next stream connects.</string>
+    <string name="summary_arbs_restore_defaults">Resets only the ARBS output items below to the defaults (strength 127, gain 1.0, ASB curve, 321 taps, gate off, jitter auto, trigger on/100%). Applies when the next stream connects.</string>
     <string name="toast_arbs_restore_defaults">Defaults restored. They apply when the next stream connects.</string>
     <string name="title_arbs_trigger">APEX trigger haptics</string>
     <string name="summary_arbs_trigger">Plays the host adaptive-trigger effects (Feedback, Vibration, Weapon, Bow, pulse train) as APEX trigger vibration, using the same method as ASB. Off = grips only. Applies when the next stream connects.</string>

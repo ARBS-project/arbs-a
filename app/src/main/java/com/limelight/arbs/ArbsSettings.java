@@ -19,14 +19,6 @@ public final class ArbsSettings {
     /** 설정 구조가 바뀔 때 올린다. 1 = A1-4b. */
     public static final int CURRENT_VERSION = 1;
 
-    /** 무음 처리 항목 키. */
-    public static final String SILENCE_KEY = "list_arbs_silence_mode";
-    /**
-     * H033 RG-01(EA-H033-R-01) 이전 완료 표시. 없으면 저장된 무음 처리 값이 "1" 일 때 한 번만 "4" 로 바꾸고 이 표시를 남긴다.
-     * 표시가 있으면 사용자가 나중에 다시 1 을 골라도 그대로 둔다. 다른 값(2·3·4)은 건드리지 않는다.
-     */
-    public static final String SILENCE4_MIGRATED_KEY = "arbs_silence_default4_migrated";
-
     public static final class Spec {
         public final String key;
         public final boolean isBool;
@@ -69,7 +61,6 @@ public final class ArbsSettings {
         l("list_arbs_apex_amp", "127", "0", "10", "20", "30", "40", "50", "60", "80", "100", "127");
         l("list_arbs_apex_gain", "1.0", "1.0", "2.0", "3.0", "4.0", "6.0", "8.0");
         l("list_arbs_gate", "0", "0", "1", "2", "4");
-        l(SILENCE_KEY, "4", "1", "2", "3", "4");   // H033 RG-01: 기본 1 -> 4 (W B4c D-B4c-1 과 같음, ASB = 1)
         l("list_arbs_curve", "asb", "asb", "tanh");
         l("list_arbs_filter", "321", "161", "321", "641");
         l("list_arbs_jitter_fixed", "0", "0", "16", "24", "32", "48", "64", "80");
@@ -77,8 +68,11 @@ public final class ArbsSettings {
         l("list_arbs_trigger_strength", "100", "0", "20", "40", "60", "80", "100");
     }
 
-    /** 더는 쓰지 않는 이전 판 키(남아 있으면 지운다). */
-    private static final String[] OBSOLETE = {"list_arbs_keepalive"};
+    /**
+     * 더는 쓰지 않는 이전 판 키(남아 있으면 지운다).
+     * list_arbs_silence_mode: H033(EA-H033-R-02) 무음 처리 옵션 제거, 앱은 항상 모드 4(Game.java) - 0.1.1 이하 저장값은 무시하고 지운다.
+     */
+    private static final String[] OBSOLETE = {"list_arbs_keepalive", "list_arbs_silence_mode"};
 
     private ArbsSettings() {
     }
@@ -130,15 +124,6 @@ public final class ArbsSettings {
                 changes.add("설정 삭제 " + k + ": 이전 판에서 쓰던 항목");
                 dirty = true;
             }
-        }
-        if (!Boolean.TRUE.equals(all.get(SILENCE4_MIGRATED_KEY))) {
-            // 위 검사에서 목록 밖 값이 이미 기본값 4 로 바뀌었으면 그 값이 남는다(1 이 아니므로 아래 조건에 안 걸림).
-            if ("1".equals(all.get(SILENCE_KEY))) {
-                ed.putString(SILENCE_KEY, "4");
-                changes.add("설정 이전 " + SILENCE_KEY + ": 1 -> 4 (H033 RG-01 새 기본값, 한 번만)");
-            }
-            ed.putBoolean(SILENCE4_MIGRATED_KEY, true);
-            dirty = true;
         }
         Object ver = all.get(VERSION_KEY);
         if (!(ver instanceof Integer) || (Integer) ver != CURRENT_VERSION) {

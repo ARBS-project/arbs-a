@@ -22,7 +22,8 @@ import java.util.PriorityQueue;
  */
 public class ApexRg01Test {
     static final long MS = 1_000_000L;
-    static final int SILENCE_DEFAULT = Integer.parseInt(ArbsSettings.spec("list_arbs_silence_mode").def);
+    /** H033(EA-H033-R-02): 앱이 엔진에 넘기는 무음 처리 = 항상 4(설정 항목 없음, Game.java). */
+    static final int SILENCE_DEFAULT = ApexHaptics.SILENCE_STOP_SENDING;
 
     // ------------------------------------------------------------------ 모의 시계·포트
 
@@ -466,12 +467,24 @@ public class ApexRg01Test {
     // ------------------------------------------------------------------ T5 기본값(복원 버튼)
 
     @Test
-    public void rg01T5RestoreButtonAndXmlUseFour() throws Exception {
+    public void rg01T5NoSilenceOptionAndGamePassesFour() throws Exception {
         File base = new File("src/main").isDirectory() ? new File(".") : new File("app");
-        String ss = new String(Files.readAllBytes(new File(base, "src/main/java/com/limelight/preferences/StreamSettings.java").toPath()), StandardCharsets.UTF_8);
-        assertTrue(ss.contains("{\"list_arbs_silence_mode\", \"4\"}"));
-        assertFalse(ss.contains("{\"list_arbs_silence_mode\", \"1\"}"));
+        String game = read(base, "src/main/java/com/limelight/Game.java");
+        int i = game.indexOf("ApexHaptics.get().onSessionStart(");
+        assertTrue(i >= 0);
+        String call = game.substring(i, game.indexOf(';', i));
+        assertTrue(call, call.contains("ApexHaptics.SILENCE_STOP_SENDING"));
+        assertFalse(call, call.contains("arbsSilenceMode"));
+        for (String f : new String[]{"src/main/res/xml/preferences.xml", "src/main/res/values/strings.xml",
+                "src/main/java/com/limelight/preferences/StreamSettings.java", "src/main/java/com/limelight/preferences/PreferenceConfiguration.java"}) {
+            String t = read(base, f);
+            assertFalse(f, t.contains("silence_mode"));
+        }
         assertEquals(ApexHaptics.SILENCE_STOP_SENDING, SILENCE_DEFAULT);
+    }
+
+    private static String read(File base, String rel) throws Exception {
+        return new String(Files.readAllBytes(new File(base, rel).toPath()), StandardCharsets.UTF_8);
     }
 
     // ------------------------------------------------------------------ T6 유휴 소리 대리지표

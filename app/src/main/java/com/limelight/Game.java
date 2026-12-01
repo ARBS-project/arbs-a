@@ -2513,7 +2513,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // ARBS A1-2: start APEX session (enable once) and report the APEX to the host
                 com.limelight.arbs.ApexHaptics.get().setVerboseLog(prefConfig.arbsVerboseLog);
-                com.limelight.arbs.ApexHaptics.get().onSessionStart(prefConfig.arbsApexAmp, prefConfig.arbsApexGain, prefConfig.arbsJitterFixed, prefConfig.arbsGatePct, prefConfig.arbsSilenceMode, prefConfig.arbsAsbCurve, prefConfig.arbsFilterTaps, prefConfig.arbsTriggerHaptics, prefConfig.arbsTriggerStrength);
+                com.limelight.arbs.ApexHaptics.get().onSessionStart(prefConfig.arbsApexAmp, prefConfig.arbsApexGain, prefConfig.arbsJitterFixed, prefConfig.arbsGatePct, com.limelight.arbs.ApexHaptics.SILENCE_STOP_SENDING /* H033: 무음 처리 4 고정(설정 항목 없음) */, prefConfig.arbsAsbCurve, prefConfig.arbsFilterTaps, prefConfig.arbsTriggerHaptics, prefConfig.arbsTriggerStrength);
                 arbsApexUiPoll();
                 if (controllerHandler != null) {
                     controllerHandler.arbsSessionStarted();

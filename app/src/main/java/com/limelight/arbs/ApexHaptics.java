@@ -272,10 +272,13 @@ public final class ApexHaptics {
     private volatile String stopReason = "";
 
     /** 세션 시작(connectionStarted). [cap] = 설정 슬라이더(0..60). */
-    /** 무음 시 처리(A1-3e): 1=중립 keepalive 50ms(현행) 2=keepalive 200ms 3=긴 무음 시 활성 해제 4=무음 중 송신 중단. */
+    /**
+     * 무음 시 처리(A1-3e): 1=중립 keepalive 50ms 2=keepalive 200ms 3=긴 무음 시 활성 해제 4=무음 중 송신 중단.
+     * H033(EA-H033-R-02): 앱은 항상 4(설정 항목 없음, Game.java). 1~3 분기는 RG-01 시험 seam 으로만 남긴다.
+     */
     public static final int SILENCE_KEEPALIVE_50 = 1, SILENCE_KEEPALIVE_200 = 2, SILENCE_SUSPEND = 3, SILENCE_STOP_SENDING = 4;
     public static final long SUSPEND_AFTER_MS = 2000;
-    private volatile int silenceMode = SILENCE_KEEPALIVE_50;
+    private volatile int silenceMode = SILENCE_STOP_SENDING;
 
     public void onSessionStart(int cap, float gain, int jitterFixedMs, float gatePct, int silence, boolean asbCurve, int taps,
                                boolean triggerHaptics, int triggerStrength) {
@@ -288,7 +291,7 @@ public final class ApexHaptics {
         pipe.setGateThreshold(gatePct);
         pipe.setAsbCurve(asbCurve);
         pipe.setTaps(taps);
-        silenceMode = silence >= 1 && silence <= 4 ? silence : SILENCE_KEEPALIVE_50;
+        silenceMode = silence >= 1 && silence <= 4 ? silence : SILENCE_STOP_SENDING;
         keepaliveInterval = silenceMode == SILENCE_KEEPALIVE_200 ? 200 : KEEPALIVE_MS;
         suspendCount = resumeCount = 0;
         jitter.setFixed(jitterFixedMs);

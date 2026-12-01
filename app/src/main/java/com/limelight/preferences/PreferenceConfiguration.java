@@ -140,7 +140,6 @@ public class PreferenceConfiguration {
     public boolean arbsTriggerHaptics = true; // ARBS A1-4 APEX trigger haptics
     public int arbsTriggerStrength = 100; // ARBS A1-4 trigger strength % (ASB --trigger-strength, default 100)
     public float arbsGatePct = 0.0f; // ARBS A1-3e noise gate threshold %FS (0 = off, default)
-    public int arbsSilenceMode = 1; // ARBS A1-3e silence handling 1..4
     public boolean arbsAsbCurve = true; // ARBS A1-3e amplification curve (ASB / tanh)
     public int arbsFilterTaps = 321; // ARBS A1-3e 161 / 321 / 641
     public int arbsJitterFixed = 0; // ARBS A1-3c (0 = auto, 16..80 fixed ms)
@@ -601,7 +600,6 @@ public class PreferenceConfiguration {
         config.arbsTriggerHaptics = ArbsSettings.getBool(prefs, "checkbox_arbs_trigger");
         config.arbsTriggerStrength = ArbsSettings.getInt(prefs, "list_arbs_trigger_strength");
         config.arbsGatePct = ArbsSettings.getFloat(prefs, "list_arbs_gate");
-        config.arbsSilenceMode = ArbsSettings.getInt(prefs, "list_arbs_silence_mode");
         config.arbsAsbCurve = !"tanh".equals(ArbsSettings.getList(prefs, "list_arbs_curve"));
         config.arbsFilterTaps = ArbsSettings.getInt(prefs, "list_arbs_filter");
         config.arbsJitterFixed = ArbsSettings.getInt(prefs, "list_arbs_jitter_fixed");
