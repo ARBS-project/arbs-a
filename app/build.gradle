@@ -12,9 +12,9 @@ android {
         targetSdk 36
 
         // ARBS-A R1b (D-R1b-13): product version; the Moonlight base stays 12.2 (About text below).
-        versionName "0.1.3"
-        versionCode = 319
-        resValue "string", "summary_arbs_about", "ARBS-A 0.1.3 - based on Moonlight Android 12.2 - GPL-3.0 - github.com/arbs-project/arbs-a"
+        versionName "0.1.4"
+        versionCode = 320
+        resValue "string", "summary_arbs_about", "ARBS-A 0.1.4 - based on Moonlight Android 12.2 - GPL-3.0 - github.com/arbs-project/arbs-a"
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'

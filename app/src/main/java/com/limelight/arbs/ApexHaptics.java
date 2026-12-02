@@ -21,9 +21,10 @@ import java.util.concurrent.locks.LockSupport;
  * PCM 이 100 ms 안 오면 큐를 비우고 중립 프레임만 보낸다(무음 구간은 50 ms 마다 keepalive).
  */
 public final class ApexHaptics {
-    private static final ApexHaptics INSTANCE = new ApexHaptics();
-
-    public static ApexHaptics get() { return INSTANCE; }
+    // ---------------------------------------------------------------- 0.1.4 RG-02(EA-A014-R-01)
+    // 싱글톤(INSTANCE)은 생성자가 쓰는 정적 필드(SYSTEM_CLOCK)보다 **아래**에 선언한다. 자바는 정적 필드를 적힌 순서대로
+    // 초기화하므로, 0.1.2·0.1.3처럼 위에 두면 생성자 시점에 SYSTEM_CLOCK = null -> clock = null ->
+    // connectionStarted 의 onSessionStart 에서 NullPointerException(세션 시작 직후 앱 크래시). ApexRg02Test 가 감시한다.
 
     // ---------------------------------------------------------------- H033 RG-01 시험 seam(동작 변경 없음)
     // 시계와 IF2 송수신을 인터페이스 뒤로 옮겼다. 앱은 아래 SYSTEM_CLOCK·UsbPort(이전과 같은 호출)를 쓰고,
@@ -44,12 +45,19 @@ public final class ApexHaptics {
         int bulkIn(byte[] buf, int len, int timeoutMs);
     }
 
-    static final Clock SYSTEM_CLOCK = new Clock() {
+    private static final class SystemClockImpl implements Clock {
         @Override public long nanoTime() { return System.nanoTime(); }
         @Override public long uptimeMillis() { return SystemClock.uptimeMillis(); }
         @Override public void sleepMs(long ms) throws InterruptedException { Thread.sleep(ms); }
         @Override public void parkNanos(long ns) { LockSupport.parkNanos(ns); }
-    };
+    }
+
+    static final Clock SYSTEM_CLOCK = new SystemClockImpl();
+
+    /** RG-02: SYSTEM_CLOCK 아래에 둔다(위 설명). */
+    private static final ApexHaptics INSTANCE = new ApexHaptics();
+
+    public static ApexHaptics get() { return INSTANCE; }
 
     private static final class UsbPort implements Port {
         private final UsbDeviceConnection conn;
@@ -71,7 +79,10 @@ public final class ApexHaptics {
     private ApexHaptics() { this(SYSTEM_CLOCK); }
 
     /** 단위 시험용(가상 시계). 앱은 {@link #get()} 싱글톤만 쓴다. */
-    ApexHaptics(Clock clock) { this.clock = clock; }
+    ApexHaptics(Clock clock) {
+        // RG-02 방어: null 이면 시스템 시계. 선언 순서가 다시 뒤바뀌어 SYSTEM_CLOCK 자체가 아직 null 이어도 새로 만든다.
+        this.clock = clock != null ? clock : (SYSTEM_CLOCK != null ? SYSTEM_CLOCK : new SystemClockImpl());
+    }
 
     public enum State { NONE, PROBING, READY, UNSUPPORTED }
 
