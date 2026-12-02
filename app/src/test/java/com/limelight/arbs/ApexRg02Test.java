@@ -1,5 +1,6 @@
 package com.limelight.arbs;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
@@ -136,35 +137,43 @@ public class ApexRg02Test {
         List<String> bad = new ArrayList<>();
         for (File f : files) {
             String cls = f.getName().substring(0, f.getName().length() - 5);
-            Pattern single = Pattern.compile("^    (?:(?:private|public|protected)\\s+)?static\\s+(?:final\\s+)?" + cls
-                    + "\\s+\\w+\\s*=\\s*new\\s+" + cls + "\\s*\\(.*");
-            String[] lines = read(f).split("\n", -1);
-            int at = -1;
-            for (int i = 0; i < lines.length; i++) {
-                if (single.matcher(lines[i]).matches()) {
-                    at = i;
-                    break;
-                }
-            }
-            if (at < 0) continue;
-            singletons++;
-            for (int i = at + 1; i < lines.length; i++) {
-                String line = lines[i].replace("\r", "");
-                int c = line.indexOf("//");
-                if (c >= 0) line = line.substring(0, c);
-                if (line.matches("^    static\\s*\\{.*")) {
-                    bad.add(f.getName() + ":" + (i + 1) + " static 블록");
-                    continue;
-                }
-                Matcher m = STATIC_FIELD.matcher(line);
-                if (m.matches()) {
-                    String rhs = m.group(1);
-                    if (rhs.contains("new ") || rhs.contains("(")) bad.add(f.getName() + ":" + (i + 1) + " " + line.trim());
-                }
-            }
+            if (scanSingleton(cls, f.getName(), read(f), bad)) singletons++;
         }
         assertTrue("싱글톤을 하나도 못 찾음(검사 패턴 확인)", singletons >= 1);
         assertTrue("싱글톤 아래 상수 아닌 정적 초기화(RG-02): " + bad, bad.isEmpty());
+    }
+
+    /**
+     * [text] 에서 자기 클래스 싱글톤 줄을 찾고, 그 아래 상수 아닌 정적 초기화를 [bad] 에 넣는다. 싱글톤이 있으면 true.
+     * 줄 끝 LF·CRLF 모두 처리(A014 F1: core.autocrlf=true 체크아웃 = CRLF, '.' 은 \r 와 안 맞음).
+     */
+    static boolean scanSingleton(String cls, String name, String text, List<String> bad) {
+        Pattern single = Pattern.compile("^    (?:(?:private|public|protected)\\s+)?static\\s+(?:final\\s+)?" + cls
+                + "\\s+\\w+\\s*=\\s*new\\s+" + cls + "\\s*\\(.*");
+        String[] lines = text.split("\\r?\\n|\\r", -1);
+        int at = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (single.matcher(lines[i]).matches()) {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0) return false;
+        for (int i = at + 1; i < lines.length; i++) {
+            String line = lines[i];
+            int c = line.indexOf("//");
+            if (c >= 0) line = line.substring(0, c);
+            if (line.matches("^    static\\s*\\{.*")) {
+                bad.add(name + ":" + (i + 1) + " static 블록");
+                continue;
+            }
+            Matcher m = STATIC_FIELD.matcher(line);
+            if (m.matches()) {
+                String rhs = m.group(1);
+                if (rhs.contains("new ") || rhs.contains("(")) bad.add(name + ":" + (i + 1) + " " + line.trim());
+            }
+        }
+        return true;
     }
 
     /** 검사 패턴 자체 시험: 0.1.2 순서(INSTANCE 위)를 잡는다. */
@@ -178,5 +187,25 @@ public class ApexRg02Test {
         assertFalse(k.group(1).contains("new ") || k.group(1).contains("("));
         assertFalse("메서드는 필드가 아님", STATIC_FIELD.matcher("    private static double avgMs(long sumNs, long n) { return n == 0 ? 0 : 1; }").matches());
         assertFalse("중첩 클래스 안(들여쓰기 8)은 제외", STATIC_FIELD.matcher("        static final Object X = new Object();").matches());
+
+        // 0.1.2 순서 그대로의 소스 조각: LF·CRLF 둘 다 싱글톤을 찾고 위반 1건. 고친 순서는 위반 0(A014 F1).
+        String oldOrder = "public final class ApexHaptics {\n"
+                + "    private static final ApexHaptics INSTANCE = new ApexHaptics();\n"
+                + "    static final Clock SYSTEM_CLOCK = new Clock() {\n"
+                + "    private static final long KEEPALIVE_MS = 50;   // (상수)\n"
+                + "}\n";
+        String fixedOrder = "public final class ApexHaptics {\n"
+                + "    static final Clock SYSTEM_CLOCK = new SystemClockImpl();\n"
+                + "    private static final ApexHaptics INSTANCE = new ApexHaptics();\n"
+                + "    private static final long KEEPALIVE_MS = 50;   // (상수)\n"
+                + "}\n";
+        for (String eol : new String[]{"\n", "\r\n"}) {
+            List<String> bad = new ArrayList<>();
+            assertTrue("싱글톤 못 찾음 eol=" + eol.length(), scanSingleton("ApexHaptics", "old", oldOrder.replace("\n", eol), bad));
+            assertEquals("eol=" + eol.length() + " " + bad, 1, bad.size());
+            List<String> ok = new ArrayList<>();
+            assertTrue(scanSingleton("ApexHaptics", "fixed", fixedOrder.replace("\n", eol), ok));
+            assertTrue("eol=" + eol.length() + " " + ok, ok.isEmpty());
+        }
     }
 }
