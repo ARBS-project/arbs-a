@@ -180,6 +180,60 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             noPcFoundLayout.setVisibility(View.INVISIBLE);
         }
         pcGridAdapter.notifyDataSetChanged();
+
+        arbsApexStatus = findViewById(R.id.arbsApexStatus);
+        arbsRefreshApexStatus();
+    }
+
+    // ARBS-A 0.1.5 (PAD1 S2): "APEX connected / No APEX" before connecting. Reads the USB device list only
+    // (VID/PID, no permission needed) - never asks for USB permission here; the stream screen claims the dongle.
+    private android.widget.TextView arbsApexStatus;
+    private boolean arbsUsbReceiverRegistered;
+    private final android.content.BroadcastReceiver arbsUsbReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            arbsRefreshApexStatus();
+        }
+    };
+
+    private void arbsRefreshApexStatus() {
+        if (arbsApexStatus == null) {
+            return;
+        }
+        boolean apex = false;
+        try {
+            android.hardware.usb.UsbManager um = (android.hardware.usb.UsbManager) getSystemService(USB_SERVICE);
+            if (um != null) {
+                for (android.hardware.usb.UsbDevice d : um.getDeviceList().values()) {
+                    if (com.limelight.arbs.ArbsPadHandoff.isApexUsb(d.getVendorId(), d.getProductId())) {
+                        apex = true;
+                        break;
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        arbsApexStatus.setText(apex ? R.string.arbs_apex_connected : R.string.arbs_apex_none);
+    }
+
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private void arbsWatchUsb(boolean on) {
+        if (on && !arbsUsbReceiverRegistered) {
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED);
+            f.addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(arbsUsbReceiver, f, RECEIVER_NOT_EXPORTED);
+            }
+            else {
+                registerReceiver(arbsUsbReceiver, f);
+            }
+            arbsUsbReceiverRegistered = true;
+        }
+        else if (!on && arbsUsbReceiverRegistered) {
+            unregisterReceiver(arbsUsbReceiver);
+            arbsUsbReceiverRegistered = false;
+        }
     }
 
     @Override
@@ -310,6 +364,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         inForeground = true;
         startComputerUpdates();
+
+        arbsWatchUsb(true);
+        arbsRefreshApexStatus();
     }
 
     @Override
@@ -318,6 +375,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         inForeground = false;
         stopComputerUpdates(false);
+
+        arbsWatchUsb(false);
     }
 
     @Override

@@ -1116,6 +1116,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     arbsShowApexRetryButton();
                     arbsShowApexButton();
                 }
+                if (controllerHandler != null && controllerHandler.arbsApexSeen()) {
+                    arbsShowRegrabButton();
+                }
                 ph.postDelayed(this, 1000);
             }
         });
@@ -1142,6 +1145,50 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 android.view.Gravity.TOP | android.view.Gravity.END);
         lp.topMargin = (int) (56 * getResources().getDisplayMetrics().density);
         addContentView(b, lp);
+    }
+
+    // ARBS-A 0.1.5 (PAD1 S2): [Re-detect controller] = report the built-in pad or the APEX as controller 1 again.
+    // This Moonlight base has no in-stream menu, so it is a button like [APEX 정지]/[APEX 다시 연결], shown once an APEX was seen.
+    private android.widget.Button arbsRegrabButton;
+
+    private void arbsShowRegrabButton() {
+        if (arbsRegrabButton != null) {
+            return;
+        }
+        final android.widget.Button b = new android.widget.Button(this);
+        b.setText(R.string.arbs_regrab_button);
+        b.setAllCaps(false);
+        b.setAlpha(0.6f);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (controllerHandler == null) {
+                    return;
+                }
+                Toast.makeText(Game.this, arbsRegrabText(controllerHandler.arbsRegrab()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        arbsRegrabButton = b;
+        android.widget.FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP | android.view.Gravity.END);
+        lp.topMargin = (int) (112 * getResources().getDisplayMetrics().density);
+        addContentView(b, lp);
+    }
+
+    private static int arbsRegrabText(com.limelight.arbs.ArbsPadHandoff.Result r) {
+        switch (r) {
+            case TO_APEX:
+                return R.string.arbs_regrab_to_apex;
+            case TO_BUILTIN:
+                return R.string.arbs_regrab_to_builtin;
+            case BUSY:
+                return R.string.arbs_regrab_busy;
+            case APEX_FIRST_OFF:
+                return R.string.arbs_regrab_apex_first_off;
+            default:
+                return R.string.arbs_regrab_not_live;
+        }
     }
 
     @Override
@@ -2777,6 +2824,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onUsbPermissionPromptStarting() {
+        // ARBS-A 0.1.5: makes the start race visible in the log (the built-in pad may take controller 1 meanwhile)
+        com.limelight.arbs.ArbsLog.i("USB 권한창 표시(연결됨=" + connected + ")");
         // Disable PiP auto-enter while the USB permission prompt is on-screen. This prevents
         // us from entering PiP while the user is interacting with the OS permission dialog.
         suppressPipRefCount++;
@@ -2785,6 +2834,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onUsbPermissionPromptCompleted() {
+        com.limelight.arbs.ArbsLog.i("USB 권한창 닫힘(연결됨=" + connected + ")");
         suppressPipRefCount--;
         updatePipAutoEnter();
     }

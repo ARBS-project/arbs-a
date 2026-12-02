@@ -467,6 +467,16 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             if (!devContext.external) {
                 LimeLog.info("Built-in buttons hardcoded as controller 0");
                 context.controllerNumber = 0;
+                // ARBS-A 0.1.5: after a hand-over the mask must still carry bit 0 for the built-in pad, otherwise the
+                // arrival's trailing packet would remove it again on the host. Upstream path unchanged when unused.
+                if (arbsHandoff.wasUsed() && (getActiveControllerMask() & 1) == 0) {
+                    currentControllers |= 1;
+                    context.reservedControllerNumber = true;
+                }
+                if (devContext.hasJoystickAxes) {
+                    arbsHandoff.onBuiltinAssignedZero(arbsStreamLive, prefConfig.arbsApexFirst, arbsApexPresent(),
+                            android.os.SystemClock.uptimeMillis());
+                }
             }
             else if (prefConfig.multiController && devContext.hasJoystickAxes) {
                 context.controllerNumber = 0;
@@ -1094,9 +1104,175 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         return false;
     }
 
-    /** True when "APEX first" is on and an APEX is attached: the APEX is controller 0 and the built-in pad is not reported. */
+    /**
+     * True when "APEX first" is on and an APEX is attached: the APEX is controller 0 and the built-in pad is not reported.
+     * ARBS-A 0.1.5: not while the user picked the built-in pad with "Re-detect controller".
+     */
     private boolean arbsApexPriority() {
-        return prefConfig.arbsApexFirst && arbsApexPresent();
+        return prefConfig.arbsApexFirst && arbsApexPresent() && !arbsHandoff.isBuiltinOverride();
+    }
+
+    // ARBS-A 0.1.5 (PAD1 S2): APEX plugged in during a session / "Re-detect controller" / logs. Logic in ArbsPadHandoff.
+    private final com.limelight.arbs.ArbsPadHandoff arbsHandoff = new com.limelight.arbs.ArbsPadHandoff(new ArbsHandoffPort());
+    private volatile boolean arbsApexSeen;
+
+    /** An APEX dongle was claimed at some point while this stream screen was open (shows the re-detect button). */
+    public boolean arbsApexSeen() {
+        return arbsApexSeen;
+    }
+
+    /** "Re-detect controller" (main thread): report the built-in pad or the APEX as controller 1 again. */
+    public com.limelight.arbs.ArbsPadHandoff.Result arbsRegrab() {
+        if (stopped) {
+            return com.limelight.arbs.ArbsPadHandoff.Result.NOT_LIVE;
+        }
+        return arbsHandoff.regrab(arbsStreamLive, prefConfig.arbsApexFirst, android.os.SystemClock.uptimeMillis());
+    }
+
+    private UsbDeviceContext arbsApexContext() {
+        for (int i = 0; i < usbDeviceContexts.size(); i++) {
+            UsbDeviceContext c = usbDeviceContexts.valueAt(i);
+            if (c.device instanceof ApexController) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** Takes number 0 away from [c] locally (no packet) and stops its local rumble. */
+    private void arbsUnassign(GenericControllerContext c) {
+        if (c.reservedControllerNumber) {
+            currentControllers &= ~(1 << c.controllerNumber);
+            c.reservedControllerNumber = false;
+        }
+        c.assignedControllerNumber = false;
+        try {
+            if (c instanceof UsbDeviceContext) {
+                ((UsbDeviceContext) c).device.rumble((short) 0, (short) 0);
+            }
+            else if (c instanceof InputDeviceContext) {
+                InputDeviceContext d = (InputDeviceContext) c;
+                d.lowFreqMotor = d.highFreqMotor = 0;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && d.vibratorManager != null) {
+                    d.vibratorManager.cancel();
+                }
+                else if (d.vibrator != null) {
+                    d.vibrator.cancel();
+                }
+                if (!d.external && prefConfig.vibrateFallbackToDevice) {
+                    deviceVibrator.cancel();
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private final class ArbsHandoffPort implements com.limelight.arbs.ArbsPadHandoff.Port {
+        @Override
+        public boolean apexPresent() {
+            return arbsApexPresent();
+        }
+
+        @Override
+        public boolean apexHoldsZero() {
+            UsbDeviceContext a = arbsApexContext();
+            return a != null && a.assignedControllerNumber && a.controllerNumber == 0;
+        }
+
+        @Override
+        public boolean builtinHoldsZero() {
+            for (int i = 0; i < inputDeviceContexts.size(); i++) {
+                InputDeviceContext c = inputDeviceContexts.valueAt(i);
+                if (c.assignedControllerNumber && c.controllerNumber == 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public int releaseBuiltinZero() {
+            int n = 0;
+            for (int i = 0; i < inputDeviceContexts.size(); i++) {
+                InputDeviceContext c = inputDeviceContexts.valueAt(i);
+                if (c.assignedControllerNumber && c.controllerNumber == 0) {
+                    arbsUnassign(c);
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        @Override
+        public int releaseApexZero() {
+            UsbDeviceContext a = arbsApexContext();
+            if (a != null && a.assignedControllerNumber && a.controllerNumber == 0) {
+                arbsUnassign(a);
+                return 1;
+            }
+            return 0;
+        }
+
+        @Override
+        public short activeMask() {
+            return getActiveControllerMask();
+        }
+
+        @Override
+        public void sendZero(short number, short mask) {
+            conn.sendControllerInput(number, mask, 0, (byte) 0, (byte) 0, (short) 0, (short) 0, (short) 0, (short) 0);
+        }
+
+        @Override
+        public void reportApex() {
+            if (stopped || !arbsStreamLive) {
+                return;
+            }
+            UsbDeviceContext a = arbsApexContext();
+            if (a != null && !a.assignedControllerNumber) {
+                assignControllerNumberIfNeeded(a);
+            }
+        }
+
+        @Override
+        public void reportBuiltin() {
+            if (stopped || !arbsStreamLive) {
+                return;
+            }
+            for (int i = 0; i < inputDeviceContexts.size(); i++) {
+                InputDeviceContext c = inputDeviceContexts.valueAt(i);
+                if (!c.external && c.hasJoystickAxes && !c.assignedControllerNumber) {
+                    assignControllerNumberIfNeeded(c);
+                    return;
+                }
+            }
+            com.limelight.arbs.ArbsLog.i("컨트롤러 다시 잡기: 내장 패드 문맥 없음 → 다음 내장 입력 때 번호 0 보고");
+        }
+
+        @Override
+        public boolean dongleEnumerated() {
+            try {
+                UsbManager um = (UsbManager) activityContext.getSystemService(Context.USB_SERVICE);
+                if (um == null) {
+                    return false;
+                }
+                for (UsbDevice d : um.getDeviceList().values()) {
+                    if (com.limelight.arbs.ArbsPadHandoff.isApexUsb(d.getVendorId(), d.getProductId())) {
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored) { }
+            return false;
+        }
+
+        @Override
+        public void post(Runnable r, long delayMs) {
+            mainThreadHandler.postDelayed(r, delayMs);
+        }
+
+        @Override
+        public void log(String line) {
+            com.limelight.arbs.ArbsLog.i(line);
+        }
     }
 
     private boolean arbsBuiltinSuppressedLogged;
@@ -1107,10 +1283,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
     public void arbsSessionEnded() {
         arbsStreamLive = false;
+        arbsHandoff.sessionEnded(android.os.SystemClock.uptimeMillis());
     }
 
     /** Called when the stream starts: reports the APEX to the host without waiting for its first input event. */
     public void arbsSessionStarted() {
+        arbsHandoff.sessionStarted(android.os.SystemClock.uptimeMillis());
         arbsStreamLive = true;
         com.limelight.arbs.ArbsLog.i("APEX 도착 보고 시작(연결 시작 이후)");
         for (int i = 0; i < usbDeviceContexts.size(); i++) {
@@ -1262,15 +1440,26 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     private void sendControllerInputPacket(GenericControllerContext originalContext) {
-        if (!arbsStreamLive && originalContext instanceof UsbDeviceContext
+        if (originalContext instanceof UsbDeviceContext
                 && ((UsbDeviceContext) originalContext).device instanceof ApexController) {
-            return; // not live yet: no number assignment, no arrival, no input
+            if (!arbsStreamLive) {
+                return; // not live yet: no number assignment, no arrival, no input
+            }
+            if (arbsHandoff.blockApexInput()) {
+                return; // ARBS-A 0.1.5: number 0 is being handed over, or the user picked the built-in pad
+            }
+        }
+        if (originalContext instanceof InputDeviceContext && arbsHandoff.blockInputDeviceInput()) {
+            return; // ARBS-A 0.1.5: number 0 is being handed over (release sent, report not yet)
         }
         if (originalContext instanceof InputDeviceContext && !originalContext.external && arbsApexPriority()) {
             if (!arbsBuiltinSuppressedLogged) {
                 arbsBuiltinSuppressedLogged = true;
                 com.limelight.arbs.ArbsLog.i("APEX 우선: 내장 패드 입력은 호스트로 보내지 않음");
             }
+            // ARBS-A 0.1.5 (user decision 3): log only when the APEX stays silent while built-in buttons are pressed
+            arbsHandoff.onBuiltinSuppressed(android.os.SystemClock.uptimeMillis(), System.currentTimeMillis(),
+                    originalContext.inputMap != 0 || originalContext.leftTrigger != 0 || originalContext.rightTrigger != 0);
             return;
         }
         assignControllerNumberIfNeeded(originalContext);
@@ -2905,6 +3094,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
         context.inputMap = buttonFlags;
 
+        if (context instanceof UsbDeviceContext && ((UsbDeviceContext) context).device instanceof ApexController) {
+            // ARBS-A 0.1.5: "APEX silent" detector (log only)
+            arbsHandoff.onApexInput(android.os.SystemClock.uptimeMillis(),
+                    context.inputMap != 0 || context.leftTrigger != 0 || context.rightTrigger != 0
+                            || context.leftStickX != 0 || context.leftStickY != 0
+                            || context.rightStickX != 0 || context.rightStickY != 0);
+        }
+
         sendControllerInputPacket(context);
 
         if (context instanceof UsbDeviceContext && ((UsbDeviceContext) context).device instanceof ApexController
@@ -2924,6 +3121,10 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             releaseControllerNumber(context);
             context.destroy();
             usbDeviceContexts.remove(controller.getControllerId());
+            if (controller instanceof ApexController) {
+                // ARBS-A 0.1.5: unplug keeps the current hand-over (built-in takes number 0 on its next input); log it
+                arbsHandoff.onApexRemoved(android.os.SystemClock.uptimeMillis());
+            }
         }
     }
 
@@ -2934,6 +3135,18 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
 
         UsbDeviceContext context = createUsbDeviceContextForDevice(controller);
+        if (controller instanceof ApexController) {
+            // ARBS-A 0.1.5: block APEX input (this thread reports it right after) until the main thread has decided
+            arbsApexSeen = true;
+            arbsHandoff.apexArriving();
+            mainThreadHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    arbsHandoff.onApexAdded(arbsStreamLive && !stopped, prefConfig.arbsApexFirst,
+                            android.os.SystemClock.uptimeMillis());
+                }
+            });
+        }
         usbDeviceContexts.put(controller.getControllerId(), context);
     }
 

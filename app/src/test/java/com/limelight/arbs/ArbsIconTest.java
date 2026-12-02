@@ -77,12 +77,12 @@ public class ArbsIconTest {
     }
 
     @Test
-    public void productVersionIs014() throws Exception {
+    public void productVersionIs015() throws Exception {
         File gradle = new File("build.gradle");
         if (!new File("src/main").isDirectory()) gradle = new File("app/build.gradle");
         String g = text(gradle);
-        assertTrue(g.contains("versionName \"0.1.4\""));
-        assertTrue(g.contains("versionCode = 320"));
-        assertTrue(g.contains("\"ARBS-A 0.1.4 - based on Moonlight Android 12.2"));
+        assertTrue(g.contains("versionName \"0.1.5\""));
+        assertTrue(g.contains("versionCode = 321"));
+        assertTrue(g.contains("\"ARBS-A 0.1.5 - based on Moonlight Android 12.2"));
     }
 }

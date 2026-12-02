@@ -81,4 +81,16 @@
         android:src="@drawable/ic_add"
         style="?android:attr/borderlessButtonStyle"/>
 
+    <!-- ARBS-A 0.1.5: "APEX connected / No APEX" (USB list only, no permission prompt) -->
+    <TextView
+        android:id="@+id/arbsApexStatus"
+        android:layout_width="70dp"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/manuallyAddPc"
+        android:layout_alignParentStart="true"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:textAppearance="?android:attr/textAppearanceSmall"
+        android:text="@string/arbs_apex_none"/>
+
 </RelativeLayout>

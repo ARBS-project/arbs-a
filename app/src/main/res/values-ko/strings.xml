@@ -401,4 +401,13 @@
     <string name="summary_arbs_apex_status">NONE (동글 연결 안 됨)</string>
     <string name="title_arbs_open_log">ARBS 로그</string>
     <string name="summary_arbs_open_log">수신 로그 보기·다운로드 폴더에 저장·복사</string>
+    <!-- ARBS-A 0.1.5 (PAD1 S2): PC 목록의 APEX 표시, 스트림 화면 [컨트롤러 다시 잡기] -->
+    <string name="arbs_apex_connected">APEX 연결됨</string>
+    <string name="arbs_apex_none">APEX 없음</string>
+    <string name="arbs_regrab_button">컨트롤러 다시 잡기</string>
+    <string name="arbs_regrab_to_apex">1번 컨트롤러 = APEX</string>
+    <string name="arbs_regrab_to_builtin">1번 컨트롤러 = 내장 패드</string>
+    <string name="arbs_regrab_busy">바꾸는 중입니다. 잠시 뒤 다시 누르세요</string>
+    <string name="arbs_regrab_not_live">아직 연결되지 않았습니다</string>
+    <string name="arbs_regrab_apex_first_off">설정의 \"APEX를 1번 컨트롤러로\"가 꺼져 있습니다</string>
 </resources>

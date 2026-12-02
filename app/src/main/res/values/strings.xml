@@ -391,6 +391,15 @@
     <string name="summary_arbs_apex_status">NONE (dongle not connected)</string>
     <string name="title_arbs_open_log">ARBS log</string>
     <string name="summary_arbs_open_log">View, save to Downloads or copy the receive log</string>
+    <!-- ARBS-A 0.1.5 (PAD1 S2): APEX on the PC list, [Re-detect controller] on the stream screen -->
+    <string name="arbs_apex_connected">APEX connected</string>
+    <string name="arbs_apex_none">No APEX</string>
+    <string name="arbs_regrab_button">Re-detect controller</string>
+    <string name="arbs_regrab_to_apex">Controller 1 = APEX</string>
+    <string name="arbs_regrab_to_builtin">Controller 1 = built-in pad</string>
+    <string name="arbs_regrab_busy">Switching, try again in a moment</string>
+    <string name="arbs_regrab_not_live">Not connected yet</string>
+    <string name="arbs_regrab_apex_first_off">\"APEX as controller 1\" is off in the settings</string>
     <string name="title_checkbox_enable_sops">Optimize game settings</string>
     <string name="summary_checkbox_enable_sops">Sends the optimize-game-settings request to the host (Vibepollo uses it for its display settings). The effect depends on the host.</string>
     <string name="title_checkbox_host_audio">Play audio on PC</string>

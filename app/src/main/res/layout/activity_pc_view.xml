@@ -86,4 +86,18 @@
         android:preferKeepClear="true"
         style="?android:attr/borderlessButtonStyle"/>
 
+    <!-- ARBS-A 0.1.5: "APEX connected / No APEX" (USB list only, no permission prompt) -->
+    <TextView
+        android:id="@+id/arbsApexStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="65dp"
+        android:layout_alignParentTop="true"
+        android:layout_toEndOf="@+id/helpButton"
+        android:layout_toStartOf="@+id/manuallyAddPc"
+        android:gravity="center_vertical|end"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textAppearance="?android:attr/textAppearanceSmall"
+        android:text="@string/arbs_apex_none"/>
+
 </RelativeLayout>
