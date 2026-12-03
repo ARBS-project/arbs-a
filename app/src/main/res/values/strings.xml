@@ -400,6 +400,14 @@
     <string name="arbs_regrab_busy">Switching, try again in a moment</string>
     <string name="arbs_regrab_not_live">Not connected yet</string>
     <string name="arbs_regrab_apex_first_off">\"APEX as controller 1\" is off in the settings</string>
+    <!-- ARBS-A 0.1.6 (A016): stream screen APEX menu (small icon, unfolds on tap) -->
+    <string name="arbs_menu_icon">APEX</string>
+    <string name="arbs_menu_icon_stopped">APEX stopped</string>
+    <string name="arbs_apex_stop">Stop APEX</string>
+    <string name="arbs_apex_resume">Resume APEX</string>
+    <string name="arbs_apex_retry">Reconnect APEX</string>
+    <string name="arbs_apex_stopped_toast">APEX output stopped</string>
+    <string name="arbs_apex_resumed_toast">APEX output resumed</string>
     <string name="title_checkbox_enable_sops">Optimize game settings</string>
     <string name="summary_checkbox_enable_sops">Sends the optimize-game-settings request to the host (Vibepollo uses it for its display settings). The effect depends on the host.</string>
     <string name="title_checkbox_host_audio">Play audio on PC</string>

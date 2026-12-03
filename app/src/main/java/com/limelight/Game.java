@@ -1062,43 +1062,50 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         inputCaptureProvider.destroy();
     }
 
-    // ARBS A1-2: [APEX stop] button shown on the stream screen (this upstream version has no in-stream menu)
-    private android.widget.Button arbsApexStopButton;
-
-    private void arbsShowApexButton() {
-        com.limelight.arbs.ApexHaptics.State st = com.limelight.arbs.ApexHaptics.get().getState();
-        if (arbsApexStopButton != null || st != com.limelight.arbs.ApexHaptics.State.READY) {
-            return;
-        }
-        final android.widget.Button b = new android.widget.Button(this);
-        b.setText("APEX 정지");
-        b.setAllCaps(false);
-        b.setAlpha(0.6f);
-        b.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                com.limelight.arbs.ApexHaptics h = com.limelight.arbs.ApexHaptics.get();
-                if (h.isUserStopped()) {
-                    h.userResume();
-                    b.setText("APEX 정지");
+    // ARBS-A 0.1.6 (A016): no ARBS button stays on the stream screen. A small "APEX" icon at the top right shows for a few
+    // seconds when the APEX is first usable and on each touch (the touch still goes to the host); tapping it unfolds
+    // [APEX 정지/재개] (first), [APEX 다시 연결], [컨트롤러 다시 잡기]. This upstream version has no in-stream menu.
+    // Each item shows under the same condition and runs the same code as the 0.1.5 button (A1-2, A1-3b, PAD1 S2).
+    private final com.limelight.arbs.ArbsStreamMenu arbsMenu = new com.limelight.arbs.ArbsStreamMenu(
+            new com.limelight.arbs.ArbsStreamMenu.Actions() {
+                @Override
+                public void toggleStop() {
+                    // A1-2 [APEX stop] / [APEX resume]
+                    com.limelight.arbs.ApexHaptics h = com.limelight.arbs.ApexHaptics.get();
+                    if (h.isUserStopped()) {
+                        h.userResume();
+                        Toast.makeText(Game.this, R.string.arbs_apex_resumed_toast, Toast.LENGTH_SHORT).show();
+                    }
+                    else {
+                        h.userStop();
+                        Toast.makeText(Game.this, R.string.arbs_apex_stopped_toast, Toast.LENGTH_SHORT).show();
+                    }
                 }
-                else {
-                    h.userStop();
-                    b.setText("APEX 재개");
-                }
-            }
-        });
-        arbsApexStopButton = b;
-        addContentView(b, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.TOP | android.view.Gravity.END));
-    }
 
-    // ARBS A1-3b: [APEX 다시 연결] manual retry (shown whenever an APEX dongle was seen, even if not READY)
-    private android.widget.Button arbsApexRetryButton;
+                @Override
+                public void retry() {
+                    // A1-3b [APEX 다시 연결]
+                    String r = com.limelight.arbs.ApexHaptics.get().manualRetry();
+                    Toast.makeText(Game.this, "APEX: " + r, Toast.LENGTH_SHORT).show();
+                }
+
+                @Override
+                public void regrab() {
+                    // PAD1 S2 [Re-detect controller]
+                    if (controllerHandler == null) {
+                        return;
+                    }
+                    Toast.makeText(Game.this, arbsRegrabText(controllerHandler.arbsRegrab()), Toast.LENGTH_SHORT).show();
+                }
+            });
+    private android.widget.LinearLayout arbsMenuRoot;
+    private TextView arbsMenuIcon;
+    private android.widget.Button arbsMenuStop;
+    private android.widget.Button arbsMenuRetry;
+    private android.widget.Button arbsMenuRegrab;
     private boolean arbsUiPolling;
 
-    /** Once a second while the stream is up: show [APEX 다시 연결] once a dongle was seen, and [APEX 정지] once READY. */
+    /** Once a second while the stream is up: icon hiding and item conditions (dongle seen, READY, APEX seen). */
     private void arbsApexUiPoll() {
         if (arbsUiPolling) {
             return;
@@ -1112,68 +1119,129 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     arbsUiPolling = false;
                     return;
                 }
-                if (com.limelight.arbs.ApexHaptics.get().getState() != com.limelight.arbs.ApexHaptics.State.NONE) {
-                    arbsShowApexRetryButton();
-                    arbsShowApexButton();
-                }
-                if (controllerHandler != null && controllerHandler.arbsApexSeen()) {
-                    arbsShowRegrabButton();
-                }
+                arbsMenu.tick(android.os.SystemClock.uptimeMillis(), arbsMenuAvailable());
+                arbsMenuRender();
                 ph.postDelayed(this, 1000);
             }
         });
     }
 
-    private void arbsShowApexRetryButton() {
-        if (arbsApexRetryButton != null) {
-            return;
-        }
-        final android.widget.Button b = new android.widget.Button(this);
-        b.setText("APEX 다시 연결");
-        b.setAllCaps(false);
-        b.setAlpha(0.6f);
-        b.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String r = com.limelight.arbs.ApexHaptics.get().manualRetry();
-                Toast.makeText(Game.this, "APEX: " + r, Toast.LENGTH_SHORT).show();
-            }
-        });
-        arbsApexRetryButton = b;
-        android.widget.FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.TOP | android.view.Gravity.END);
-        lp.topMargin = (int) (56 * getResources().getDisplayMetrics().density);
-        addContentView(b, lp);
+    private com.limelight.arbs.ApexHaptics.State arbsApexState() {
+        return com.limelight.arbs.ApexHaptics.get().getState();
     }
 
-    // ARBS-A 0.1.5 (PAD1 S2): [Re-detect controller] = report the built-in pad or the APEX as controller 1 again.
-    // This Moonlight base has no in-stream menu, so it is a button like [APEX 정지]/[APEX 다시 연결], shown once an APEX was seen.
-    private android.widget.Button arbsRegrabButton;
+    private boolean arbsApexSeenHere() {
+        return controllerHandler != null && controllerHandler.arbsApexSeen();
+    }
 
-    private void arbsShowRegrabButton() {
-        if (arbsRegrabButton != null) {
+    /** Some item would show (same conditions as the 0.1.5 buttons). */
+    private boolean arbsMenuAvailable() {
+        return !com.limelight.arbs.ArbsStreamMenu.items(arbsApexState(), arbsApexSeenHere()).isEmpty();
+    }
+
+    /** Stream started (was the 0.1.5 [APEX stop] button call). */
+    private void arbsMenuStreamStarted() {
+        arbsMenu.onStreamStart(android.os.SystemClock.uptimeMillis(), arbsMenuAvailable());
+        arbsMenuRender();
+    }
+
+    /** Touch down on the stream screen: only shows the icon, the event itself is handled as before. */
+    private void arbsMenuTouched() {
+        if (!arbsUiPolling) {
             return;
         }
-        final android.widget.Button b = new android.widget.Button(this);
-        b.setText(R.string.arbs_regrab_button);
+        arbsMenu.onTouch(android.os.SystemClock.uptimeMillis(), arbsMenuAvailable());
+        arbsMenuRender();
+    }
+
+    private android.widget.Button arbsMenuButton(final com.limelight.arbs.ArbsStreamMenu.Item item) {
+        android.widget.Button b = new android.widget.Button(this);
         b.setAllCaps(false);
         b.setAlpha(0.6f);
+        b.setVisibility(View.GONE);
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (controllerHandler == null) {
-                    return;
-                }
-                Toast.makeText(Game.this, arbsRegrabText(controllerHandler.arbsRegrab()), Toast.LENGTH_SHORT).show();
+                arbsMenu.select(item);
+                arbsMenuRender();
             }
         });
-        arbsRegrabButton = b;
-        android.widget.FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+        return b;
+    }
+
+    /** The menu view, added once (GONE until the icon shows). */
+    private void arbsMenuCreate() {
+        if (arbsMenuRoot != null) {
+            return;
+        }
+        float dp = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setGravity(android.view.Gravity.END);
+        root.setVisibility(View.GONE);
+
+        TextView icon = new TextView(this);
+        icon.setText(R.string.arbs_menu_icon);
+        icon.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        icon.setTextColor(0xFFFFFFFF);
+        icon.setBackgroundColor(0x80000000);
+        icon.setGravity(android.view.Gravity.CENTER);
+        icon.setMinWidth((int) (40 * dp));
+        icon.setMinHeight((int) (40 * dp));
+        int pad = (int) (8 * dp);
+        icon.setPadding(pad, 0, pad, 0);
+        icon.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                arbsMenu.onIconTap(android.os.SystemClock.uptimeMillis());
+                arbsMenuRender();
+            }
+        });
+        root.addView(icon, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Fixed order: [APEX 정지/재개] first (emergency stop), then [APEX 다시 연결], then [컨트롤러 다시 잡기]
+        arbsMenuStop = arbsMenuButton(com.limelight.arbs.ArbsStreamMenu.Item.APEX_STOP);
+        arbsMenuRetry = arbsMenuButton(com.limelight.arbs.ArbsStreamMenu.Item.APEX_RETRY);
+        arbsMenuRetry.setText(R.string.arbs_apex_retry);
+        arbsMenuRegrab = arbsMenuButton(com.limelight.arbs.ArbsStreamMenu.Item.REGRAB);
+        arbsMenuRegrab.setText(R.string.arbs_regrab_button);
+        for (View v : new View[]{arbsMenuStop, arbsMenuRetry, arbsMenuRegrab}) {
+            root.addView(v, new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 android.view.Gravity.TOP | android.view.Gravity.END);
-        lp.topMargin = (int) (112 * getResources().getDisplayMetrics().density);
-        addContentView(b, lp);
+        lp.topMargin = (int) (10 * dp);
+        lp.setMarginEnd((int) (10 * dp));
+        arbsMenuRoot = root;
+        arbsMenuIcon = icon;
+        addContentView(root, lp);
+    }
+
+    /** Shows the menu state: HIDDEN = nothing on screen, ICON = the icon only, EXPANDED = icon + items. */
+    private void arbsMenuRender() {
+        com.limelight.arbs.ArbsStreamMenu.Mode m = arbsMenu.mode();
+        if (arbsMenuRoot == null) {
+            if (m == com.limelight.arbs.ArbsStreamMenu.Mode.HIDDEN) {
+                return;
+            }
+            arbsMenuCreate();
+        }
+        if (m == com.limelight.arbs.ArbsStreamMenu.Mode.HIDDEN) {
+            arbsMenuRoot.setVisibility(View.GONE);
+            return;
+        }
+        boolean stopped = com.limelight.arbs.ApexHaptics.get().isUserStopped();
+        arbsMenuIcon.setText(stopped ? R.string.arbs_menu_icon_stopped : R.string.arbs_menu_icon);
+        arbsMenuStop.setText(stopped ? R.string.arbs_apex_resume : R.string.arbs_apex_stop);
+        java.util.List<com.limelight.arbs.ArbsStreamMenu.Item> shown = arbsMenu.shownItems(arbsApexState(), arbsApexSeenHere());
+        arbsMenuStop.setVisibility(shown.contains(com.limelight.arbs.ArbsStreamMenu.Item.APEX_STOP) ? View.VISIBLE : View.GONE);
+        arbsMenuRetry.setVisibility(shown.contains(com.limelight.arbs.ArbsStreamMenu.Item.APEX_RETRY) ? View.VISIBLE : View.GONE);
+        arbsMenuRegrab.setVisibility(shown.contains(com.limelight.arbs.ArbsStreamMenu.Item.REGRAB) ? View.VISIBLE : View.GONE);
+        arbsMenuRoot.setVisibility(View.VISIBLE);
     }
 
     private static int arbsRegrabText(com.limelight.arbs.ArbsPadHandoff.Result r) {
@@ -2342,6 +2410,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             //
             // NB: This is still needed even when we call the newer requestUnbufferedDispatch()!
             view.requestUnbufferedDispatch(event);
+
+            // ARBS-A 0.1.6 (A016): a touch shows the APEX menu icon for a few seconds (observe only, input unchanged)
+            arbsMenuTouched();
         }
 
         return handleMotionEvent(view, event);
@@ -2565,7 +2636,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (controllerHandler != null) {
                     controllerHandler.arbsSessionStarted();
                 }
-                arbsShowApexButton();
+                arbsMenuStreamStarted();
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

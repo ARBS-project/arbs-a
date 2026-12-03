@@ -410,4 +410,12 @@
     <string name="arbs_regrab_busy">바꾸는 중입니다. 잠시 뒤 다시 누르세요</string>
     <string name="arbs_regrab_not_live">아직 연결되지 않았습니다</string>
     <string name="arbs_regrab_apex_first_off">설정의 \"APEX를 1번 컨트롤러로\"가 꺼져 있습니다</string>
+    <!-- ARBS-A 0.1.6 (A016): 스트림 화면 APEX 메뉴(작은 아이콘, 누르면 펼침) -->
+    <string name="arbs_menu_icon">APEX</string>
+    <string name="arbs_menu_icon_stopped">APEX 정지됨</string>
+    <string name="arbs_apex_stop">APEX 정지</string>
+    <string name="arbs_apex_resume">APEX 재개</string>
+    <string name="arbs_apex_retry">APEX 다시 연결</string>
+    <string name="arbs_apex_stopped_toast">APEX 출력 정지</string>
+    <string name="arbs_apex_resumed_toast">APEX 출력 재개</string>
 </resources>
