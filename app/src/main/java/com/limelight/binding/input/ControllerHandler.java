@@ -258,14 +258,17 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
     }
 
+    /** An assigned pad still holds [number] (unassigned contexts such as volume keys do not count, EA-PAD1-V-07 O1). */
     private boolean arbsNumberStillUsed(short number) {
         for (int i = 0; i < inputDeviceContexts.size(); i++) {
-            if (inputDeviceContexts.valueAt(i).controllerNumber == number) {
+            InputDeviceContext c = inputDeviceContexts.valueAt(i);
+            if (c.assignedControllerNumber && c.controllerNumber == number) {
                 return true;
             }
         }
         for (int i = 0; i < usbDeviceContexts.size(); i++) {
-            if (usbDeviceContexts.valueAt(i).controllerNumber == number) {
+            UsbDeviceContext c = usbDeviceContexts.valueAt(i);
+            if (c.assignedControllerNumber && c.controllerNumber == number) {
                 return true;
             }
         }
@@ -2449,9 +2452,13 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     deviceContext.leftTriggerMotor = leftTrigger;
                     deviceContext.rightTriggerMotor = rightTrigger;
 
-                    // ARBS-A 322: a context on the device's own (quad) vibrators stays quiet while an APEX is connected
-                    if (deviceContext.quadVibrators && !(deviceContext.usesDeviceVibrator
-                            && !com.limelight.arbs.ArbsRumbleRoute.deviceAllowed(arbsApexPresent()))) {
+                    // ARBS-A 322: a context on the device's own (quad) vibrators stays quiet while an APEX is connected;
+                    // the blocked call still holds the device at 0 (also passes "stop", EA-PAD1-V-07 F1 (c))
+                    if (deviceContext.quadVibrators && deviceContext.usesDeviceVibrator
+                            && !com.limelight.arbs.ArbsRumbleRoute.deviceAllowed(arbsApexPresent())) {
+                        arbsRumbleRoute.deviceBlocked();
+                    }
+                    else if (deviceContext.quadVibrators) {
                         rumbleQuadVibrators(deviceContext.vibratorManager,
                                 deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
                                 deviceContext.leftTriggerMotor, deviceContext.rightTriggerMotor);

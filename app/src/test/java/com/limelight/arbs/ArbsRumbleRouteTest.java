@@ -203,7 +203,9 @@ public class ArbsRumbleRouteTest {
         assertTrue(r.apexAdded());
         assertFalse(d.running);
         assertEquals("진동 경로: APEX 연결 → 기기 진동 끔", d.log.get(d.log.size() - 1));
-        assertFalse("no second cancel/log when nothing runs", r.apexAdded());
+        int logs = d.log.size();
+        assertFalse("nothing tracked runs any more", r.apexAdded());
+        assertEquals("no second log line", logs, d.log.size());
 
         // DEVICE -> next rumble takes another route (APEX reported) without deviceAdded: cancelled by the route change
         FakeDevice e = new FakeDevice();
@@ -317,6 +319,9 @@ public class ArbsRumbleRouteTest {
         assertFalse("no direct device vibration outside the route", rumble.contains("rumbleSingleVibrator(deviceVibrator"));
         String triggers = between(ch, "public void handleRumbleTriggers(", "private SensorEventListener createSensorListener(");
         assertTrue(triggers.contains("ArbsRumbleRoute.deviceAllowed(arbsApexPresent())"));
+        assertTrue("blocked trigger call holds the device at 0", triggers.contains("arbsRumbleRoute.deviceBlocked();"));
+        String still = between(ch, "private boolean arbsNumberStillUsed(short number)", "private final class ArbsRumblePort");
+        assertTrue("O1: only assigned pads count", still.contains("c.assignedControllerNumber && c.controllerNumber == number"));
         String stop = between(ch, "public void stop() {", "public void destroy() {");
         assertTrue(stop.contains("arbsRumbleRoute.stopped();"));
         String unassign = between(ch, "private void arbsUnassign(GenericControllerContext c)", "private final class ArbsHandoffPort");
@@ -365,5 +370,71 @@ public class ArbsRumbleRouteTest {
                 assertTrue(f.getName(), f.getType().isPrimitive());
             }
         }
+    }
+
+    // ------------------------------------------------------------------ EA-PAD1-V-07 F1: device left running after APEX
+
+    /**
+     * F1 (a): non-APEX USB pad on number 0 + an unassigned internal context (volume keys) that drove the device vibrator in
+     * ControllerHandler's loop in the same call (route USB). Then an APEX is plugged in: the device must stop, and the
+     * next calls (context now blocked) keep it at 0.
+     */
+    @Test
+    public void f1aUsbRouteWithInternalDeviceContextThenApexStopsDevice() {
+        FakeDevice d = new FakeDevice();
+        ArbsRumbleRoute r = new ArbsRumbleRoute(d);
+        d.running = true;   // the loop drove the device (upstream code, not through the port)
+        Facts f = new Facts((short) 0, false, true, false, 100).pad(false, false, "gpio-keys", true, true).usb(false);
+        assertEquals(Route.USB, r.onRumble(f, ON, ON));
+        assertTrue("tracked although the route is USB", r.deviceActive());
+        r.apexAdded();
+        assertFalse("APEX plug-in stops the device", d.running);
+        d.running = true;   // pretend a racing call drove it again
+        Facts g = new Facts((short) 0, true, true, false, 100).pad(false, false, "gpio-keys", true, false).usb(true);
+        assertEquals(Route.APEX, r.onRumble(g, ZERO, ZERO));
+        assertFalse("blocked context still passes stop", d.running);
+    }
+
+    /**
+     * F1 (b): "APEX first" off - an assigned internal pad on the device vibrator and an external pad with its own vibrator
+     * both on number 0 (route PAD, the device was driven in the same call). APEX plugged in -> device stops; later calls
+     * with the internal pad blocked keep the device at 0.
+     */
+    @Test
+    public void f1bPadRouteWithInternalDeviceContextThenApexStopsDevice() {
+        FakeDevice d = new FakeDevice();
+        ArbsRumbleRoute r = new ArbsRumbleRoute(d);
+        d.running = true;
+        Facts f = new Facts((short) 0, false, true, false, 100)
+                .pad(true, false, "builtin", true, true).pad(true, true, "DualSense", false, true);
+        assertEquals(Route.PAD, r.onRumble(f, ON, ON));
+        r.apexAdded();
+        assertFalse(d.running);
+        d.running = true;
+        Facts g = new Facts((short) 0, true, true, false, 100)
+                .pad(true, false, "builtin", true, false).pad(true, true, "DualSense", false, true);
+        assertEquals(Route.PAD, r.onRumble(g, ZERO, ZERO));
+        assertFalse(d.running);
+        // a PAD call that did not touch the device leaves it alone (no cancel when nothing is tracked or blocked)
+        FakeDevice e = new FakeDevice();
+        ArbsRumbleRoute s = new ArbsRumbleRoute(e);
+        s.onRumble(new Facts((short) 0, false, true, false, 100).pad(true, true, "DualSense", false, true), ON, ON);
+        assertEquals(0, e.calls.size());
+    }
+
+    /**
+     * F1 (c): only the trigger rumble of an internal context on the device's quad vibrators is running (not seen by
+     * onRumble). APEX plugged in -> device stops; a blocked trigger call (also a stop) holds the device at 0.
+     */
+    @Test
+    public void f1cTriggerOnlyDeviceRumbleThenApexStopsDevice() {
+        FakeDevice d = new FakeDevice();
+        ArbsRumbleRoute r = new ArbsRumbleRoute(d);
+        d.running = true;   // handleRumbleTriggers drove the device's quad vibrators
+        r.apexAdded();
+        assertFalse("untracked device vibration is cancelled too", d.running);
+        d.running = true;
+        r.deviceBlocked();
+        assertFalse(d.running);
     }
 }

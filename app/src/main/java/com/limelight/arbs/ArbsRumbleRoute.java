@@ -216,20 +216,37 @@ public final class ArbsRumbleRoute {
             case DEVICE_OSC:
                 device(n, tracked, lowFreqMotor, highFreqMotor);
                 break;
-            case DEVICE_BUILTIN:
-                // rumbled by ControllerHandler with the upstream single/dual/quad code (zero -> cancel there)
-                if (tracked) {
-                    deviceActive[n] = lowFreqMotor != 0 || highFreqMotor != 0;
-                }
-                break;
             default:
-                if (tracked && deviceActive[n]) {
+                if (f.builtinDevice) {
+                    // An internal context drove the device vibrator in ControllerHandler's loop with the upstream
+                    // single/dual/quad code (zero -> cancel there). Tracked whatever the route is (also PAD / USB
+                    // in the same call - EA-PAD1-V-07 F1), so a later APEX plug-in / route change can cancel it.
+                    if (tracked) {
+                        deviceActive[n] = lowFreqMotor != 0 || highFreqMotor != 0;
+                    }
+                } else if (f.builtinBlocked || r == Route.DEVICE_OFF_APEX) {
+                    // APEX connected: a blocked device path still passes "stop" - the device is held at 0 (idempotent)
+                    if (tracked) {
+                        deviceActive[n] = false;
+                    }
+                    port.cancelDevice();
+                } else if (tracked && deviceActive[n]) {
                     deviceActive[n] = false;
                     port.cancelDevice();
                 }
                 break;
         }
         return r;
+    }
+
+    /**
+     * A device vibrator path outside handleRumble was blocked because an APEX is connected (trigger rumble of an
+     * internal context on the device's quad vibrators): hold the device at 0 (idempotent) - the blocked call would
+     * otherwise also swallow the "stop" (EA-PAD1-V-07 F1 (c)).
+     */
+    public synchronized void deviceBlocked() {
+        Arrays.fill(deviceActive, false);
+        port.cancelDevice();
     }
 
     private void device(int n, boolean tracked, short low, short high) {
@@ -268,9 +285,19 @@ public final class ArbsRumbleRoute {
         return was;
     }
 
-    /** An APEX was plugged in: stop a device vibration right away (the next rumble picks the APEX route). */
+    /**
+     * An APEX was plugged in: stop a device vibration right away (the next rumble picks the APEX route). The device is
+     * cancelled every time, tracked or not (idempotent): after this every device path is blocked, so a vibration this
+     * class did not see (e.g. trigger rumble on the device's quad vibrators) would otherwise stay until stop()
+     * (EA-PAD1-V-07 F1). Logs only when a tracked vibration was running.
+     */
     public synchronized boolean apexAdded() {
-        boolean was = cancelAll();
+        boolean was = false;
+        for (int i = 0; i < MAX_NUMBERS; i++) {
+            was |= deviceActive[i];
+            deviceActive[i] = false;
+        }
+        port.cancelDevice();
         if (was) {
             port.log("진동 경로: APEX 연결 → 기기 진동 끔");
         }
@@ -289,7 +316,10 @@ public final class ArbsRumbleRoute {
         }
     }
 
-    /** A pad context was removed. If no context is left on its number, a device vibration of that number is cancelled. */
+    /**
+     * A pad context was removed. If no assigned pad is left on its number (ControllerHandler does not count unassigned
+     * contexts such as volume keys - EA-PAD1-V-07 O1), a device vibration of that number is cancelled.
+     */
     public synchronized void padRemoved(short number, boolean numberStillUsed) {
         if (number < 0 || number >= MAX_NUMBERS || numberStillUsed || !deviceActive[number]) {
             return;
