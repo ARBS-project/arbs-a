@@ -120,6 +120,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     private final InputManager inputManager;
     private final Vibrator deviceVibrator;
     private final VibratorManager deviceVibratorManager;
+    // ARBS-A 322 (PAD1 U-02): device vibrator route (automatic for pads without a vibrator, off while an APEX is connected)
+    private final boolean arbsDeviceHasVibrator;
+    private final com.limelight.arbs.ArbsRumbleRoute arbsRumbleRoute = new com.limelight.arbs.ArbsRumbleRoute(new ArbsRumblePort());
     private final SensorManager deviceSensorManager;
     private final SceManager sceManager;
     private final Handler mainThreadHandler;
@@ -145,7 +148,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             this.deviceVibratorManager = null;
             this.deviceVibrator = (Vibrator) activityContext.getSystemService(Context.VIBRATOR_SERVICE);
         }
-		
+        boolean hasDeviceVibrator;
+        try {
+            hasDeviceVibrator = this.deviceVibrator != null && this.deviceVibrator.hasVibrator();
+        } catch (Throwable t) {
+            hasDeviceVibrator = false;
+        }
+        this.arbsDeviceHasVibrator = hasDeviceVibrator;
+
         this.deviceSensorManager = (SensorManager) activityContext.getSystemService(Context.SENSOR_SERVICE);
         this.inputManager = (InputManager) activityContext.getSystemService(Context.INPUT_SERVICE);
         this.mainThreadHandler = new Handler(Looper.getMainLooper());
@@ -243,6 +253,47 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             releaseControllerNumber(context);
             context.destroy();
             inputDeviceContexts.remove(deviceId);
+            // ARBS-A 322: the automatic device vibration of this number stops with its last pad
+            arbsRumbleRoute.padRemoved(context.controllerNumber, arbsNumberStillUsed(context.controllerNumber));
+        }
+    }
+
+    private boolean arbsNumberStillUsed(short number) {
+        for (int i = 0; i < inputDeviceContexts.size(); i++) {
+            if (inputDeviceContexts.valueAt(i).controllerNumber == number) {
+                return true;
+            }
+        }
+        for (int i = 0; i < usbDeviceContexts.size(); i++) {
+            if (usbDeviceContexts.valueAt(i).controllerNumber == number) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** ARBS-A 322: what ArbsRumbleRoute does on the device vibrator (upstream single-vibrator code, USAGE_MEDIA on 13+). */
+    private final class ArbsRumblePort implements com.limelight.arbs.ArbsRumbleRoute.Port {
+        @Override
+        public void vibrateDevice(short lowFreqMotor, short highFreqMotor) {
+            rumbleSingleVibrator(deviceVibrator, lowFreqMotor, highFreqMotor);
+        }
+
+        @Override
+        public void cancelDevice() {
+            try {
+                deviceVibrator.cancel();
+            } catch (Throwable ignored) { }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceVibratorManager != null) {
+                try {
+                    deviceVibratorManager.cancel();
+                } catch (Throwable ignored) { }
+            }
+        }
+
+        @Override
+        public void log(String line) {
+            com.limelight.arbs.ArbsLog.i(line);
         }
     }
 
@@ -290,7 +341,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             deviceContext.destroy();
         }
 
-        deviceVibrator.cancel();
+        // ARBS-A 322: device vibrator and (Android 12+) vibrator manager
+        arbsRumbleRoute.stopped();
     }
 
     public void destroy() {
@@ -777,6 +829,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             else if (deviceVibrator.hasVibrator()) {
                 context.vibrator = deviceVibrator;
             }
+            // ARBS-A 322: this context rumbles the device itself - blocked while an APEX is connected (ArbsRumbleRoute)
+            context.usesDeviceVibrator = context.vibratorManager != null || context.vibrator != null;
         }
 
         // On Android 12, we can try to use the InputDevice's sensors. This may not work if the
@@ -1159,9 +1213,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 else if (d.vibrator != null) {
                     d.vibrator.cancel();
                 }
-                if (!d.external && prefConfig.vibrateFallbackToDevice) {
-                    deviceVibrator.cancel();
-                }
+                // ARBS-A 322: was "!external && option on" only - an external pad on the device fallback was missed
+                arbsRumbleRoute.released(d.usesDeviceVibrator);
             }
         } catch (Throwable ignored) { }
     }
@@ -1289,6 +1342,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     /** Called when the stream starts: reports the APEX to the host without waiting for its first input event. */
     public void arbsSessionStarted() {
         arbsHandoff.sessionStarted(android.os.SystemClock.uptimeMillis());
+        arbsRumbleRoute.sessionStarted();
         arbsStreamLive = true;
         com.limelight.arbs.ArbsLog.i("APEX 도착 보고 시작(연결 시작 이후)");
         for (int i = 0; i < usbDeviceContexts.size(); i++) {
@@ -2302,25 +2356,46 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     public void handleRumble(short controllerNumber, short lowFreqMotor, short highFreqMotor) {
-        boolean foundMatchingDevice = false;
-        boolean vibrated = false;
-
         if (stopped) {
             return;
+        }
+
+        // ARBS-A 322 (PAD1 U-02/R-06, docs/analysis/PAD1_U02.md §3): the route is decided by ArbsRumbleRoute -
+        // pad's own vibrator / USB (APEX) / device vibrator automatically for a pad without one (no option), and no
+        // device vibration at all while an APEX is connected. Arrival capabilities are unchanged.
+        boolean apexPresent = arbsApexPresent();
+        com.limelight.arbs.ArbsRumbleRoute.Facts facts = new com.limelight.arbs.ArbsRumbleRoute.Facts(controllerNumber,
+                apexPresent, arbsDeviceHasVibrator,
+                prefConfig.onscreenController && !prefConfig.onlyL3R3 && prefConfig.vibrateOsc,
+                prefConfig.vibrateFallbackToDeviceStrength);
+
+        boolean assignedPadOnNumber = false;
+        for (int i = 0; i < inputDeviceContexts.size(); i++) {
+            InputDeviceContext c = inputDeviceContexts.valueAt(i);
+            if (c.controllerNumber == controllerNumber && c.assignedControllerNumber && !c.usesDeviceVibrator) {
+                assignedPadOnNumber = true;
+                break;
+            }
         }
 
         for (int i = 0; i < inputDeviceContexts.size(); i++) {
             InputDeviceContext deviceContext = inputDeviceContexts.valueAt(i);
 
             if (deviceContext.controllerNumber == controllerNumber) {
-                foundMatchingDevice = true;
+                boolean rumbled = false;
 
                 deviceContext.lowFreqMotor = lowFreqMotor;
                 deviceContext.highFreqMotor = highFreqMotor;
 
+                // An internal context that owns the device vibrator (also unassigned ones, e.g. volume keys) is skipped
+                // while an APEX is connected, and an unassigned one is skipped when an assigned pad has this number.
+                if (deviceContext.usesDeviceVibrator && !com.limelight.arbs.ArbsRumbleRoute.builtinMayRumble(apexPresent,
+                        deviceContext.assignedControllerNumber, assignedPadOnNumber)) {
+                    rumbled = false;
+                }
                 // Prefer the documented Android 12 rumble API which can handle dual vibrators on PS/Xbox controllers
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceContext.vibratorManager != null) {
-                    vibrated = true;
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceContext.vibratorManager != null) {
+                    rumbled = true;
                     if (deviceContext.quadVibrators) {
                         rumbleQuadVibrators(deviceContext.vibratorManager,
                                 deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
@@ -2333,13 +2408,16 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 }
                 // On Shield devices, we can use their special API to rumble Shield controllers
                 else if (sceManager.rumble(deviceContext.inputDevice, deviceContext.lowFreqMotor, deviceContext.highFreqMotor)) {
-                    vibrated = true;
+                    rumbled = true;
                 }
                 // If all else fails, we have to try the old Vibrator API
                 else if (deviceContext.vibrator != null) {
-                    vibrated = true;
+                    rumbled = true;
                     rumbleSingleVibrator(deviceContext.vibrator, deviceContext.lowFreqMotor, deviceContext.highFreqMotor);
                 }
+
+                facts.pad(deviceContext.assignedControllerNumber, deviceContext.external, deviceContext.name,
+                        deviceContext.usesDeviceVibrator, rumbled);
             }
         }
 
@@ -2347,34 +2425,15 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             UsbDeviceContext deviceContext = usbDeviceContexts.valueAt(i);
 
             if (deviceContext.controllerNumber == controllerNumber) {
-                foundMatchingDevice = vibrated = true;
+                facts.usb(deviceContext.device instanceof ApexController);
                 deviceContext.device.rumble(lowFreqMotor, highFreqMotor);
             }
         }
 
-        // We may decide to rumble the device for player 1
-        if (controllerNumber == 0) {
-            // If we didn't find a matching device, it must be the on-screen
-            // controls that triggered the rumble. Vibrate the device if
-            // the user has requested that behavior.
-            if (!foundMatchingDevice && prefConfig.onscreenController && !prefConfig.onlyL3R3 && prefConfig.vibrateOsc) {
-                rumbleSingleVibrator(deviceVibrator, lowFreqMotor, highFreqMotor);
-            }
-            else if (foundMatchingDevice && !vibrated && prefConfig.vibrateFallbackToDevice) {
-                // We found a device to vibrate but it didn't have rumble support. The user
-                // has requested us to vibrate the device in this case.
-
-                // We cast the unsigned short value to a signed int before multiplying by
-                // the preferred strength. The resulting value is capped at 65534 before
-                // we cast it back to a short so it doesn't go above 100%.
-                short lowFreqMotorAdjusted = (short)(Math.min((((lowFreqMotor & 0xffff)
-                        * prefConfig.vibrateFallbackToDeviceStrength) / 100), Short.MAX_VALUE*2));
-                short highFreqMotorAdjusted = (short)(Math.min((((highFreqMotor & 0xffff)
-                        * prefConfig.vibrateFallbackToDeviceStrength) / 100), Short.MAX_VALUE*2));
-
-                rumbleSingleVibrator(deviceVibrator, lowFreqMotorAdjusted, highFreqMotorAdjusted);
-            }
-        }
+        // Number 0 without a vibrating pad: device vibrator (automatic fallback with the strength setting, or the
+        // on-screen controls), unless an APEX is connected. Also logs the route and cancels a device vibration that the
+        // new route no longer uses.
+        arbsRumbleRoute.onRumble(facts, lowFreqMotor, highFreqMotor);
     }
 
     public void handleRumbleTriggers(short controllerNumber, short leftTrigger, short rightTrigger) {
@@ -2390,7 +2449,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     deviceContext.leftTriggerMotor = leftTrigger;
                     deviceContext.rightTriggerMotor = rightTrigger;
 
-                    if (deviceContext.quadVibrators) {
+                    // ARBS-A 322: a context on the device's own (quad) vibrators stays quiet while an APEX is connected
+                    if (deviceContext.quadVibrators && !(deviceContext.usesDeviceVibrator
+                            && !com.limelight.arbs.ArbsRumbleRoute.deviceAllowed(arbsApexPresent()))) {
                         rumbleQuadVibrators(deviceContext.vibratorManager,
                                 deviceContext.lowFreqMotor, deviceContext.highFreqMotor,
                                 deviceContext.leftTriggerMotor, deviceContext.rightTriggerMotor);
@@ -3148,6 +3209,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             });
         }
         usbDeviceContexts.put(controller.getControllerId(), context);
+        if (controller instanceof ApexController) {
+            // ARBS-A 322: no device vibration while an APEX is connected - stop a running one now (after the put, so a
+            // rumble racing with us already sees the APEX and is blocked)
+            arbsRumbleRoute.apexAdded();
+        }
     }
 
     class GenericControllerContext {
@@ -3225,6 +3291,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public String name;
         public VibratorManager vibratorManager;
         public Vibrator vibrator;
+        /** ARBS-A 322: vibratorManager / vibrator above are the device's (internal pad, upstream), not the pad's own. */
+        public boolean usesDeviceVibrator;
         public boolean quadVibrators;
         public short lowFreqMotor, highFreqMotor;
         public short leftTriggerMotor, rightTriggerMotor;

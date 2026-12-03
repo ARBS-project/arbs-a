@@ -13,7 +13,7 @@ android {
 
         // ARBS-A R1b (D-R1b-13): product version; the Moonlight base stays 12.2 (About text below).
         versionName "0.1.5"
-        versionCode = 321
+        versionCode = 322
         resValue "string", "summary_arbs_about", "ARBS-A 0.1.5 - based on Moonlight Android 12.2 - GPL-3.0 - github.com/arbs-project/arbs-a"
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes

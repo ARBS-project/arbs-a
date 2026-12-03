@@ -77,7 +77,7 @@ public final class ArbsSettingsLayout {
             {"checkbox_gamepad_touchpad_as_mouse", "a_gamepad_touchpad_as_mouse", "controller", "advanced", "170", "",      "title_checkbox_gamepad_touchpad_as_mouse"},
             {"checkbox_gamepad_motion_sensors",   "a_gamepad_motion_sensors",    "controller",  "advanced", "180", "",      "title_checkbox_gamepad_motion_sensors"},
             {"checkbox_gamepad_motion_fallback",  "a_gamepad_motion_fallback",   "controller",  "advanced", "190", "",      "title_checkbox_gamepad_motion_fallback"},
-            {"checkbox_vibrate_fallback",         "a_vibrate_fallback",          "controller",  "advanced", "200", "",      "title_checkbox_vibrate_fallback"},
+            {"checkbox_vibrate_fallback",         "a_vibrate_fallback",          "controller",  "hidden",   "200", "true",  "title_checkbox_vibrate_fallback"},
             {"seekbar_vibrate_fallback_strength", "a_vibrate_fallback_strength", "controller",  "advanced", "210", "",      "title_seekbar_vibrate_fallback_strength"},
             {"checkbox_usb_bind_all",             "a_usb_bind_all",              "controller",  "advanced", "220", "",      "title_checkbox_usb_bind_all"},
             {"checkbox_usb_driver",               "a_usb_driver",                "controller",  "hidden",   "900", "true",  "title_checkbox_xb1_driver"},

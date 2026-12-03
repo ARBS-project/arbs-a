@@ -279,7 +279,7 @@
 \n참고: 이 옵션을 활성화하면 사용 중인 컨트롤러가 호스트에서 PlayStation 컨트롤러로 나타날 수 있습니다.</string>
     <string name="title_checkbox_gamepad_motion_fallback">컨트롤러의 모션 센서 에뮬레이션 지원</string>
     <string name="error_code_prefix">에러 코드:</string>
-    <string name="summary_seekbar_vibrate_fallback_strength">장치의 진동 강도를 증폭하거나 감소시킵니다</string>
+    <string name="summary_seekbar_vibrate_fallback_strength">진동기 없는 패드일 때 기기 진동 세기(자동, APEX 연결 중에는 꺼짐)</string>
     <string name="title_analog_scrolling">아날로그 스틱을 사용하여 스크롤</string>
     <string name="analogscroll_none">없음 (두 스틱 모두 마우스를 움직입니다)</string>
     <string name="analogscroll_right">우측 아날로그 스틱</string>

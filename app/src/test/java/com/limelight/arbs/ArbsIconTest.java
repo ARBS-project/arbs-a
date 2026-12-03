@@ -82,7 +82,7 @@ public class ArbsIconTest {
         if (!new File("src/main").isDirectory()) gradle = new File("app/build.gradle");
         String g = text(gradle);
         assertTrue(g.contains("versionName \"0.1.5\""));
-        assertTrue(g.contains("versionCode = 321"));
+        assertTrue(g.contains("versionCode = 322"));
         assertTrue(g.contains("\"ARBS-A 0.1.5 - based on Moonlight Android 12.2"));
     }
 }

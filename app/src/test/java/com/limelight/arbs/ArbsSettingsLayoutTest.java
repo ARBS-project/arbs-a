@@ -744,4 +744,50 @@ public class ArbsSettingsLayoutTest {
             Files.write(f.toPath(), csv.getBytes(StandardCharsets.UTF_8));
         }
     }
+
+    // ---------------- PAD1 R-06 (versionCode 322): "emulate rumble" is automatic now ----------------
+
+    /**
+     * T13: checkbox_vibrate_fallback is hidden with the fixed value true (the rumble route does not read it any more,
+     * ArbsRumbleRoute), an old stored false is corrected with one log line, a stored true is left alone, and the strength
+     * slider stays under Advanced with a static enabled state (its XML dependency target is hidden, R2 path).
+     */
+    @Test
+    public void vibrateFallbackIsHiddenFixedTrueAndStrengthStaysAdvancedR06() throws Exception {
+        ArbsSettingsLayout.Row fb = ArbsSettingsLayout.row("checkbox_vibrate_fallback");
+        assertTrue(fb.isHidden());
+        assertEquals("true", fb.fixed);
+        assertEquals("true", ArbsSettingsLayout.fixedValue("checkbox_vibrate_fallback"));
+        ArbsSettingsLayout.Row strength = ArbsSettingsLayout.row("seekbar_vibrate_fallback_strength");
+        assertEquals("advanced", strength.tier);
+        assertEquals("controller", strength.section);
+
+        ArbsSettingsLayout.Plan open = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, true, xmlDeps());
+        assertFalse("not on screen", open.visibleKeys().contains("checkbox_vibrate_fallback"));
+        assertTrue("strength on screen (Advanced open)", open.visibleKeys().contains("seekbar_vibrate_fallback_strength"));
+        ArbsSettingsLayout.Dep d = open.deps.get("seekbar_vibrate_fallback_strength");
+        assertNotNull(d);
+        assertEquals("checkbox_vibrate_fallback", d.target);
+        assertFalse("static state, no lookup of the hidden key", d.register);
+        assertEquals("statically enabled", "true", d.targetFixed);
+        ArbsSettingsLayout.Plan closed = ArbsSettingsLayout.plan(ArbsSettingsLayout.rows(), null, false, xmlDeps());
+        assertFalse(closed.visibleKeys().contains("checkbox_vibrate_fallback"));
+
+        // stored false (0.1.5 / 321 and older default) -> true, one change line
+        ArbsSettingsTest.Fake off = new ArbsSettingsTest.Fake();
+        for (ArbsSettingsLayout.Row r : fixedRows()) off.m.put(r.key, fixedStored(r));
+        off.m.put("checkbox_vibrate_fallback", Boolean.FALSE);
+        off.m.put("seekbar_vibrate_fallback_strength", 70);
+        List<String> ch = ArbsSettingsLayout.enforceHidden(off);
+        assertEquals(ch.toString(), 1, ch.size());
+        assertEquals("설정 고정 checkbox_vibrate_fallback: 저장값 false -> true (숨김 항목)", ch.get(0));
+        assertEquals(Boolean.TRUE, off.m.get("checkbox_vibrate_fallback"));
+        assertEquals("strength kept", 70, off.m.get("seekbar_vibrate_fallback_strength"));
+        assertTrue(ArbsSettingsLayout.enforceHidden(off).isEmpty());
+        // stored true (user had turned it on): no change line
+        ArbsSettingsTest.Fake on = new ArbsSettingsTest.Fake();
+        for (ArbsSettingsLayout.Row r : fixedRows()) on.m.put(r.key, fixedStored(r));
+        on.m.put("checkbox_vibrate_fallback", Boolean.TRUE);
+        assertTrue(ArbsSettingsLayout.enforceHidden(on).isEmpty());
+    }
 }
